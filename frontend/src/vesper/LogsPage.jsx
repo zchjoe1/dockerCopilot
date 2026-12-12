@@ -1,5 +1,6 @@
 import React from 'react'
 import { useContainers } from './data'
+import { Ico } from './icons'
 
 const LEVEL = (t) => /error|fail|fatal|错误|异常/i.test(t) ? 'e' : /warn|警告|slow|timeout/i.test(t) ? 'w' : 'i'
 const LEVEL_TEXT = { i: '信息', w: '警告', e: '错误' }
@@ -66,7 +67,13 @@ export function LogsPage({ initial }) {
       <div className="logwin">
         <div className="lb"><i />{paused ? '已暂停 · 保留已接收内容' : live ? `实时连接 · docker logs -f ${name}` : '正在连接…'}<span style={{ marginLeft: 'auto' }}>已接收 {lines.length} 行</span></div>
         <div className="logrows" ref={boxRef}>
-          {shown.length === 0 ? <div style={{ color: '#85958a' }}>暂无日志输出</div> : shown.map((l, i) => (
+          {shown.length === 0 ? (
+            <div className="log-empty">
+              <Ico.logs style={{ width: 18, height: 18 }} />
+              <div className="le-title">{q ? '没有匹配的日志' : '暂无日志输出'}</div>
+              <div className="le-hint">{q ? '换个关键词再搜索' : '日志会随容器输出实时出现在这里'}</div>
+            </div>
+          ) : shown.map((l, i) => (
             <div className="lg" key={i}><span className="t">{l.ts}</span><span className={`lv ${l.level}`}>{LEVEL_TEXT[l.level]}</span><span className="m">{l.text}</span></div>
           ))}
         </div>

@@ -86,7 +86,6 @@ export function ComposePage() {
           </div>
         </div>
       </div>
-      <div className="tblfoot"><span>配置读写走 /api/compose/file（GET 读 / PUT 存，保存前自动备份）；生效走 /api/compose/apply；down/重建需二次确认</span></div>
       <ConfirmDialog title={confirm?.title} message={confirm?.message} confirmText={confirm?.confirmText} danger={confirm?.danger}
         onCancel={() => setConfirm(null)} onConfirm={() => { confirm?.run?.(); setConfirm(null) }} />
     </>

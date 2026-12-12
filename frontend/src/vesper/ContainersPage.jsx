@@ -129,7 +129,7 @@ export function ContainersPage({ onAction, onLogs }) {
           })}
         </tbody>
       </table></div>
-      <div className="tblfoot"><span>共 {shown.length} 个容器 · 更新于刚刚</span><span className="sp" /><span>停止/重启/删除类操作需二次确认</span><span className="kbd">⌘ K</span></div>
+      <div className="tblfoot"><span>共 {shown.length} 个容器</span><span className="sp" /><span className="kbd">⌘ K</span></div>
 
       {selected ? <Drawer container={selected} onClose={() => setSelected(null)} onAction={doAction} onLogs={onLogs} /> : null}
       <ConfirmDialog title={confirm?.title} message={confirm?.message} danger={confirm?.danger}
