@@ -135,7 +135,7 @@ export const customImageLogos = {
 		}
 	})
 	handler.RegisterHandlers(server, ctx)
-	RegisterHandlers(server)
+	RegisterHandlers(server, ctx)
 	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)
 	logx.Info("程序版本" + config.Version)
 	server.Start()
@@ -497,7 +497,39 @@ func imageTagHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func RegisterHandlers(engine *rest.Server) {
+// 容器日志 SSE：GET /api/container/logs?name=&tail=&follow=1
+func containerLogsHandler(ctx *svc.ServiceContext) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSpace(r.URL.Query().Get("name"))
+		if name == "" {
+			httpx.WriteJson(w, http.StatusOK, MyType.Resp{Code: 40000, Msg: "缺少 name 参数", Data: map[string]interface{}{}})
+			return
+		}
+		tail := 100
+		if v := r.URL.Query().Get("tail"); v != "" {
+			if n, e := fmt.Sscanf(v, "%d", &tail); e != nil || n != 1 || tail < 0 {
+				tail = 100
+			}
+		}
+		follow := r.URL.Query().Get("follow") == "1"
+		if err := utiles.StreamContainerLogs(ctx, w, r.Context(), name, tail, follow); err != nil {
+			// SSE 头已写出时不能改状态码，只把错误作为 SSE 事件发出。
+			fmt.Fprintf(w, "event: error\ndata: %q\n\n", err.Error())
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+		}
+	}
+}
+
+// 舰队历史：GET /api/history → {code,msg,data:[{at,running,cpuAvg,memSum}]}
+func historyHandler(w http.ResponseWriter, r *http.Request) {
+	httpx.WriteJson(w, http.StatusOK, MyType.Resp{
+		Code: 200, Msg: "success", Data: utiles.GetFleetHistory(),
+	})
+}
+
+func RegisterHandlers(engine *rest.Server, ctx *svc.ServiceContext) {
 	frontFS, err := fs.Sub(embeddedFront, "front")
 	if err != nil {
 		log.Fatal(err)
@@ -532,6 +564,22 @@ func RegisterHandlers(engine *rest.Server) {
 
 	// Serve custom icons
 	iconFileServer := http.StripPrefix("/src/config/image/", http.FileServer(http.Dir("/data/config/image")))
+	// 【本次新增】容器日志 SSE 流 + 舰队历史（趋势图/较 5 分钟前）。
+	engine.AddRoutes(
+		[]rest.Route{
+			{
+				Method:  http.MethodGet,
+				Path:    "/api/container/logs",
+				Handler: containerLogsHandler(ctx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/api/history",
+				Handler: historyHandler,
+			},
+		},
+	)
+
 	engine.AddRoutes(
 		[]rest.Route{
 			{

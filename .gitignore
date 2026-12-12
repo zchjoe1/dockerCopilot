@@ -32,3 +32,15 @@ __pycache__/
 # 但用户当前使用的界面来自一个**已无法从源码重建**的更新版本（前端作者 DongShu），
 # 所以这里把构建好的 front/ 直接入库，保证镜像可复现。
 /logs/
+# ===== Vesper 落地：设计稿/参照/临时验证文件不入库 =====
+/design/
+/design-vesper/
+/design-vesper-v2/
+/ref-vesper/
+/tools/cdp-shots.cjs
+/tools/verify-mock.cjs
+# 前端源码目录里的依赖与构建产物（CI 会 npm ci && npm run build 重建）
+/frontend/node_modules/
+/frontend/dist/
+# 上游 clone 的原始前端源码目录（已整理到 frontend/，不入库）
+/front-src/

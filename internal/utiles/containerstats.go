@@ -168,6 +168,23 @@ func sampleContainerStats(svcCtx *svc.ServiceContext) {
 		}
 	}
 	statsCache.cur = next
+
+	// 每轮顺带记一个舰队历史点（运行中数 / 平均 CPU / 内存合计），供趋势图用。
+	var cpuSum float64
+	var cpuN int
+	var memSum uint64
+	running := 0
+	for _, st := range next {
+		running++
+		cpuSum += st.CPUPercent
+		cpuN++
+		memSum += st.MemUsed
+	}
+	var cpuAvg float64
+	if cpuN > 0 {
+		cpuAvg = cpuSum / float64(cpuN)
+	}
+	AppendFleetPoint(FleetPoint{Running: running, CPUAvg: cpuAvg, MemSum: memSum})
 }
 
 type rawReading struct {

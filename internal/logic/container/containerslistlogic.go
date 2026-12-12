@@ -34,6 +34,20 @@ type Info struct {
 	MemUsed    *uint64  `json:"memUsed"`
 	MemLimit   *uint64  `json:"memLimit"`
 	MemPercent *float64 `json:"memPercent"`
+
+	// 【本次新增】抽屉详情字段：从同一台 inspect 拼装，不额外调用 Docker。
+	ImageDigest  string        `json:"imageDigest"`
+	RestartPolicy string       `json:"restartPolicy"`
+	StartedAt    string        `json:"startedAt"`
+	Events       []DrawerEvent `json:"events"`
+}
+
+type DrawerEvent struct {
+	Icon   string `json:"icon"`
+	Level  string `json:"level"`
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+	Time   string `json:"time"`
 }
 
 func NewContainersListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ContainersListLogic {
@@ -79,7 +93,20 @@ func (l *ContainersListLogic) ContainersList() (resp *types.Resp, err error) {
 			containerInfo.CreateImage = ""
 			l.Error("get image name error" + v.ID)
 		}
-		containerInfo.CreateImage = containerInspect.Config.Image
+		if containerInspect.Config != nil {
+			containerInfo.CreateImage = containerInspect.Config.Image
+		}
+		// 抽屉字段：镜像摘要（inspect.Image）、重启策略、启动时间、事件时间线。
+		containerInfo.ImageDigest = containerInspect.Image
+		if containerInspect.HostConfig != nil {
+			containerInfo.RestartPolicy = string(containerInspect.HostConfig.RestartPolicy.Name)
+		}
+		if started := containerInspect.State.StartedAt; started != "" && started != "0001-01-01T00:00:00Z" {
+			containerInfo.StartedAt = started
+			containerInfo.Events = append(containerInfo.Events, DrawerEvent{
+				Icon: "✓", Level: "ok", Title: "容器启动", Detail: "状态 " + containerInspect.State.Status, Time: started,
+			})
+		}
 		t := time.Unix(v.Created, 0)
 		containerInfo.CreateTime = t.Format("2006-01-02 15:04:05")
 		containerInfo.RunningTime = v.Status
