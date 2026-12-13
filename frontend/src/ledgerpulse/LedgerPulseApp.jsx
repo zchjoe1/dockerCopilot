@@ -2,6 +2,7 @@ import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { containerAPI } from '../api/client.js'
 import apiClient from '../api/client.js'
+import { useProgress } from '../vesper/data.js'
 import { Shell } from './Shell'
 import { OverviewPage } from './OverviewPage'
 import { ContainersPage } from './ContainersPage'
@@ -44,6 +45,25 @@ function LedgerPulseApp() {
     setToasts((t) => [...t.slice(-3), { id: Date.now(), text, kind }])
     setTimeout(() => setToasts((t) => t.filter((x) => x.text !== text)), 3000)
   }
+
+  // 更新进度：逐帧更新同一条 toast（固定 id 'update-progress'），不堆一堆。
+  const PROGRESS_ID = 'update-progress'
+  const setProgress = (text, kind) => setToasts((t) => {
+    const rest = t.filter((x) => x.id !== PROGRESS_ID)
+    return text ? [...rest, { id: PROGRESS_ID, text, kind }] : rest
+  })
+  const pollUpdate = useProgress((d, done) => {
+    const step = d.detailMsg || d.status || d.msg || ''
+    if (done) {
+      setProgress(`更新完成${step ? ` · ${step}` : ''}`, 'ok')
+      setTimeout(() => setProgress(null), 4000)
+    } else if (d.status === 'error') {
+      setProgress(`更新失败${step ? ` · ${step}` : ''}`, 'err')
+      setTimeout(() => setProgress(null), 5000)
+    } else {
+      setProgress(`更新中 · ${step || '处理中…'}`, 'progress')
+    }
+  })
   const call = async (fn, okText) => {
     try {
       const r = await fn()
@@ -64,7 +84,21 @@ function LedgerPulseApp() {
     else if (key === 'update') setConfirm({
       title: `更新容器 ${c.name}？`, message: '将拉取新镜像并重建容器，服务短暂中断。此操作需要二次确认。',
       confirmText: '确认更新', danger: false,
-      run: () => call(() => containerAPI.updateContainer(id, c.name, c.usingImage, true), `已开始更新 ${c.name}`),
+      run: async () => {
+        try {
+          const r = await containerAPI.updateContainer(id, c.name, c.usingImage, true)
+          // 后端统一包 {code,msg,data}，taskID 在 data.taskID（也可能 taskid）。
+          const d = r?.data?.data || r?.data || {}
+          const taskID = d.taskID || d.taskid
+          setProgress(`已开始更新 ${c.name} · 准备中…`, 'progress')
+          if (taskID) pollUpdate(taskID)
+          else { setProgress(`已开始更新 ${c.name}`, 'ok'); setTimeout(() => setProgress(null), 3000) }
+          queryClient.invalidateQueries({ queryKey: ['containers'] })
+        } catch (e) {
+          setProgress(`更新 ${c.name} 失败：${e.message}`, 'err')
+          setTimeout(() => setProgress(null), 5000)
+        }
+      },
     })
     else if (key === 'remove') setConfirm({ title: `删除容器 ${c.name}？`, message: '删除不可恢复，请先备份配置。', confirmText: '确认删除', run: () => note('后端未提供删除容器接口') })
   }
@@ -89,7 +123,7 @@ function LedgerPulseApp() {
       {confirm ? <ConfirmDialog title={confirm.title} message={confirm.message} danger={confirm.danger} confirmText={confirm.confirmText} onCancel={() => setConfirm(null)} onConfirm={() => { confirm.run?.(); setConfirm(null) }} /> : null}
       {renameFor ? <div className="confirm-scrim" style={{ zIndex: 41 }}><div className="confirm"><h3>重命名 {renameFor.name}</h3><p>输入新容器名。</p><div className="btns"><input className="inp mono" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="新容器名" /><button className="btn" onClick={() => setRenameFor(null)}>取消</button><button className="btn-primary" onClick={doRename}>确认重命名</button></div></div></div> : null}
       <div style={{ position: 'fixed', right: 18, bottom: 18, zIndex: 60, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {toasts.map((t) => <div key={t.id} className="surface-panel" style={{ padding: '10px 14px', fontSize: 13, color: t.kind === 'err' ? 'var(--status-due-fg)' : 'var(--text-primary)', boxShadow: 'var(--shadow-toast)' }}>{t.text}</div>)}
+        {toasts.map((t) => <div key={t.id} className="surface-panel" style={{ padding: '10px 14px', fontSize: 13, color: t.kind === 'err' ? 'var(--status-due-fg)' : t.kind === 'progress' ? 'var(--accent)' : 'var(--text-primary)', boxShadow: 'var(--shadow-toast)' }}>{t.text}</div>)}
       </div>
     </>
   )

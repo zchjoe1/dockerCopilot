@@ -18,12 +18,23 @@ export function LogsPage({ initial }) {
   const [live, setLive] = React.useState(false)
   const boxRef = React.useRef(null)
 
-  React.useEffect(() => { if (!name && items.length) setName(items[0].name) }, [items, name])
+  // 默认不选「自己」（dockercopilot-vesper / dc-console 启动后无日志输出，看着像看不了）。
+  // 优先挑一个运行中、名字不含自身标记的容器，一打开就能滚真日志。
+  React.useEffect(() => {
+    if (name || !items.length) return
+    const isSelf = (c) => /dockercopilot-vesper|dc-console/i.test(c.name || '')
+    const pick = items.find((c) => c.status === 'running' && !isSelf(c)) || items.find((c) => !isSelf(c)) || items[0]
+    setName(pick.name)
+  }, [items, name])
   React.useEffect(() => {
     if (!name || paused) { setLive(false); return }
-    const es = new EventSource(`/api/containers/${encodeURIComponent(name)}/logs?tail=${tail}&follow=1`)
+    // 后端真实 SSE 路由：单数 /api/container/logs，name 走 query（dockercopilot.go:572）。
+    // 之前误用复数 /api/containers/{name}/logs（404）导致 onopen 不触发、永远「正在连接」。
+    const es = new EventSource(`/api/container/logs?name=${encodeURIComponent(name)}&tail=${tail}&follow=1`)
     es.onopen = () => setLive(true)
     es.addEventListener('log', (e) => {
+      // 收到首帧即视为已连接（不依赖 onopen，某些代理下 onopen 不触发但帧正常到达）。
+      setLive(true)
       try {
         const d = JSON.parse(e.data)
         setLines((prev) => {
@@ -57,7 +68,7 @@ export function LogsPage({ initial }) {
     <>
       <KpiStrip items={kpis} />
       <div className="logbar">
-        <select className="control-select" value={name} onChange={(e) => setName(e.target.value)} aria-label="选择容器"><option value="">选择容器</option>{items.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
+        <select className="control-select" value={name} onChange={(e) => setName(e.target.value)} aria-label="选择容器"><option value="">选择容器</option>{[...items].sort((a, b) => (/dockercopilot-vesper|dc-console/i.test(a.name || '') ? 1 : 0) - (/dockercopilot-vesper|dc-console/i.test(b.name || '') ? 1 : 0)).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
         <select className="control-select" value={tail} onChange={(e) => setTail(Number(e.target.value))} aria-label="行数"><option value={100}>最近 100 行</option><option value={500}>最近 500 行</option></select>
         <div className="search-wrap"><Ico.search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索日志…" aria-label="搜索日志" style={{ border: 0, outline: 0, background: 'transparent', width: '100%', color: 'var(--text-primary)' }} /></div>
         <div className="filter-pills">{[[ 'all','全部'],['i','信息'],['w','警告'],['e','错误']].map(([id,label])=><button key={id} className={`filter-pill${levelFilter===id?' is-active':''}`} onClick={()=>setLevelFilter(id)}>{label}</button>)}</div>
