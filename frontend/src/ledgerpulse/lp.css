@@ -357,3 +357,20 @@ html,body{margin:0;min-height:100%;background:var(--bg-surface);color:var(--text
 .m-progress.failed{background:var(--status-due-bg);border-color:var(--status-due-fg)}
 .m-progress.failed .top b,.m-progress.failed .top .pct,.m-progress.failed .step{color:var(--status-due-fg)}
 .m-progress.failed .track i{background:var(--status-due-fg)}
+
+/* ===== 390 手机端适配（仅窄屏放大触控目标，桌面 1440 不受影响） ===== */
+/* 桌面隐藏行内操作入口（行尾按钮照旧）；窄屏媒体查询里再打开 */
+.row-act-entry{display:none}
+@media(max-width:600px){
+  .control-select{height:40px;min-width:0;font-size:14px}
+  .nav-tab{height:40px;min-width:44px;font-size:14px}
+  .filter-pill{height:40px;min-width:72px;font-size:13px}
+  .btn{height:40px;min-width:84px}
+  .btn.sm{height:40px}
+  .row-btn{height:40px;min-width:44px;font-size:13px}
+  .seg-btn{height:40px}
+  .log-sw{width:44px;height:26px}
+  .log-sw i{width:20px;height:20px}
+  /* 行内「操作 ›」入口：窄屏显示，点它弹抽屉，不必横滑到最右操作列 */
+  .row-act-entry{display:inline-flex;align-items:center;gap:2px;height:40px;padding:0 10px;border:1px solid var(--accent-ring);border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+}

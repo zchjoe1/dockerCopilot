@@ -151,7 +151,7 @@ export function ContainersPage({ onAction, onLogs, updateMap = {} }) {
             const statusLabel = upd ? (upd.done ? '已更新' : upd.failed ? '更新失败' : '更新中') : STATUS_TEXT[st].replace(/^[✓⊗]\s*/, '')
             const statusTone = upd ? (upd.done ? 'sp-ok' : upd.failed ? 'sp-due' : 'sp-due') : (STATUS_CLASS[st] === 'g' ? 'sp-ok' : STATUS_CLASS[st] === 'r' ? 'sp-due' : 'sp-trial')
             return <tr key={c.id} className={`row-clickable${upd ? ' row-updating' : ''}`} onClick={() => setSelected(c)}>
-              <td><div className="ident"><span className="ava">{(c.name || '?').slice(0, 1).toUpperCase()}</span><div style={{ minWidth: 0 }}><div className="nm">{c.name}</div><div className="sub mono">{(c.id || '').slice(0, 8)}</div></div></div></td>
+              <td><div className="ident"><span className="ava">{(c.name || '?').slice(0, 1).toUpperCase()}</span><div style={{ minWidth: 0 }}><div className="nm">{c.name}</div><div className="sub mono">{(c.id || '').slice(0, 8)}</div></div><button className="row-act-entry" title="打开容器详情" onClick={(e) => stop(e, () => setSelected(c))}>操作 ›</button></div></td>
               <td className="ell mono">{c.usingImage || c.createImage}</td>
               <td><span className={`status-pill ${statusTone}`}><i className="d" />{statusLabel}</span></td>
               <td>{upd ? (

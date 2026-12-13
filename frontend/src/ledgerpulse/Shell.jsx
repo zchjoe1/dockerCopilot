@@ -13,7 +13,20 @@ const NAV = [
   ['settings', '设置', Ico.settings],
 ]
 
+// 窄屏（≤600px）标志：用于响应式文案（如环境选择器的短标签）。
+function useNarrow() {
+  const [narrow, setNarrow] = React.useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width:600px)').matches)
+  React.useEffect(() => {
+    const q = window.matchMedia('(max-width:600px)')
+    const sync = () => setNarrow(q.matches)
+    q.addEventListener('change', sync)
+    return () => q.removeEventListener('change', sync)
+  }, [])
+  return narrow
+}
+
 export function Topbar({ page, onNav, onCommand, right }) {
+  const narrow = useNarrow()
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -25,7 +38,8 @@ export function Topbar({ page, onNav, onCommand, right }) {
         </nav>
       </div>
       <div className="topbar-right">
-        <select className="control-select" aria-label="环境"><option>本机 docker</option></select>
+        {/* 窄屏缩短文案，避免 select 里出现半截「本机 docke」 */}
+        <select className="control-select" aria-label="环境"><option>{narrow ? '本机' : '本机 docker'}</option></select>
         {right}
         <button className="btn" onClick={onCommand} aria-label="命令面板"><Ico.command /> ⌘K</button>
       </div>
