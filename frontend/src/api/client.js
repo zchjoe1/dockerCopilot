@@ -130,7 +130,7 @@ export const containerAPI = {
 export const imageAPI = {
   getImages: () => apiClient.get('/api/images'),
   getIcons: () => apiClient.get('/api/icons'),
-  deleteImage: (id, force = false) => apiClient.delete(`/api/image/${id}?force=${force}`),
+  deleteImage: (id, force = false) => apiClient.delete(`/api/image/${encodeURIComponent(id)}?force=${force}`),
   uploadIcon: (file, imageName, containerName) => {
     const formData = new FormData()
     formData.append('file', file)

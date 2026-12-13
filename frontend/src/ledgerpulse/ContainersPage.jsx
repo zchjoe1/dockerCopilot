@@ -1,0 +1,123 @@
+import React from 'react'
+import { useContainers, useFleetHistory, fmtBytes, fmtDuration, STATUS_CLASS, STATUS_TEXT, statusOf } from '../vesper/data'
+import { Ico } from './Icons'
+import { KpiStrip } from './Shell'
+import { TrendChart } from './TrendChart'
+import { CopyChip } from './Common'
+import { ConfirmDialog } from './Confirm'
+import { Drawer } from './Drawer'
+
+// LedgerPulse 方向02 容器页：四 KPI + 趋势/健康度 + 密集表格 + 行内操作（更新按钮保留）。
+export function ContainersPage({ onAction, onLogs }) {
+  const { items, isLoading, error, refresh } = useContainers()
+  const points = useFleetHistory(items)
+  const [selected, setSelected] = React.useState(null)
+  const [confirm, setConfirm] = React.useState(null)
+  const [tab, setTab] = React.useState('all')
+  const [q, setQ] = React.useState('')
+
+  const running = items.filter((c) => c.status === 'running').length
+  const stopped = items.length - running
+  const updates = items.filter((c) => c.haveUpdate).length
+  const validCpu = items.map((c) => c.cpuPercent).filter((v) => typeof v === 'number')
+  const avgCpu = validCpu.length ? validCpu.reduce((a, b) => a + b, 0) / validCpu.length : 0
+  const totalMem = items.reduce((a, c) => a + (c.memUsed || 0), 0)
+  const peakCpu = Math.max(0, ...points.map((p) => p.cpu || 0))
+
+  const shown = items.filter((c) => {
+    if (tab === 'running' && c.status !== 'running') return false
+    if (tab === 'update' && !c.haveUpdate) return false
+    if (tab === 'stopped' && c.status === 'running') return false
+    if (q && !`${c.name} ${c.usingImage} ${c.id}`.toLowerCase().includes(q.toLowerCase())) return false
+    return true
+  })
+
+  const doAction = (key, c) => {
+    if (key === 'stop' || key === 'restart') {
+      setConfirm({
+        title: `${key === 'stop' ? '停止' : '重启'}容器 ${c.name}？`,
+        message: key === 'stop' ? '容器内进程会收到停止信号，服务将短暂中断。此操作需要二次确认。' : '容器将先停止再启动，服务短暂中断。此操作需要二次确认。',
+        confirmText: key === 'stop' ? '确认停止' : '确认重启', danger: key === 'stop',
+        run: () => onAction?.(key, c),
+      })
+    } else onAction?.(key, c) // update/log 等复用 VesperApp 的 doAction（含二次确认）
+  }
+
+  const kpis = [
+    { label: '运行中容器', value: String(running), delta: `共 ${items.length} 个`, sub: `${stopped} 已停止` },
+    { label: '平均 CPU 占用', value: `${avgCpu.toFixed(1)}%`, delta: '有效值平均', sub: '每 10 秒采样' },
+    { label: '内存合计', value: fmtBytes(totalMem), sub: `${items.length} 个容器求和` },
+    { label: '待更新', value: String(updates), delta: `${updates} 个容器`, warn: true, sub: '检测到新镜像摘要' },
+  ]
+
+  return (
+    <>
+      <div className="topbar-right" style={{ paddingBottom: 0, border: 0 }} />
+      <KpiStrip items={kpis} />
+      <section className="analytics-band">
+        <div className="surface-panel">
+          <div className="panel-head"><span className="panel-title">资源趋势 · 最近 30 分钟</span><span className="panel-meta tabular">峰值 CPU {peakCpu.toFixed(1)}% · 内存 {fmtBytes(totalMem)}</span></div>
+          <TrendChart points={points} height={170} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}><span>30 分钟前</span><span>20 分钟前</span><span>10 分钟前</span><span>现在</span></div>
+          <div style={{ display: 'flex', gap: 18, marginTop: 14, fontSize: 12, color: 'var(--text-secondary)' }}>
+            <span><i style={{ display: 'inline-block', width: 12, height: 2, background: 'var(--accent)', verticalAlign: 'middle', marginRight: 6 }} />CPU 均值</span>
+            <span><i style={{ display: 'inline-block', width: 9, height: 9, background: 'var(--status-paid-fg)', opacity: .55, verticalAlign: 'middle', marginRight: 6, borderRadius: 2 }} />内存合计</span>
+          </div>
+        </div>
+        <div className="dc-side">
+          <div className="surface-panel">
+            <div className="panel-head"><span className="panel-title">容器健康度</span><span className="panel-meta tabular">{items.length} 个</span></div>
+            <div className="health-stack"><i className="settled" style={{ width: `${items.length ? running / items.length * 100 : 0}%` }} /><i className="due" style={{ width: `${items.length ? updates / items.length * 100 : 0}%` }} /></div>
+            <div className="health-rows">
+              <div className="health-row"><span className="swatch" style={{ background: 'var(--text-primary)' }} /><span className="health-name">运行中</span><span className="health-nums tabular"><span className="health-amount">{running}</span></span></div>
+              <div className="health-row"><span className="swatch" style={{ background: 'var(--accent)' }} /><span className="health-name">待更新</span><span className="health-nums tabular"><span className="health-amount">{updates}</span></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="table-section">
+        <div className="table-toolbar">
+          <div className="search-wrap"><Ico.search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索容器、镜像或 ID…" aria-label="搜索容器" style={{ border: 0, outline: 0, background: 'transparent', width: '100%', color: 'var(--text-primary)' }} /></div>
+          <div className="filter-pills">
+            {[['all', '全部'], ['running', '运行中'], ['update', '待更新'], ['stopped', '已停止']].map(([id, label]) => (
+              <button key={id} className={`filter-pill${tab === id ? ' is-active' : ''}`} onClick={() => setTab(id)}>{label}</button>
+            ))}
+          </div>
+          <span className="table-count tabular">显示 {shown.length} / {items.length}</span>
+        </div>
+        {isLoading ? <div className="surface-panel" style={{ color: 'var(--text-muted)' }}>正在加载容器…</div> : null}
+        {error ? <div className="surface-panel" style={{ color: 'var(--status-due-fg)' }}>加载失败：{error.message} <button className="row-btn" onClick={refresh}>重试</button></div> : null}
+        <div className="tablewrap"><table className="data-table" id="lp-dt">
+          <colgroup><col style={{ width: '22%' }} /><col style={{ width: '21%' }} /><col style={{ width: '12%' }} /><col style={{ width: '16%' }} /><col style={{ width: '10%' }} /><col style={{ width: '19%' }} /></colgroup>
+          <thead><tr><th>容器</th><th>镜像</th><th>状态</th><th>CPU / 内存</th><th>已运行</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+          <tbody>{shown.map((c) => {
+            const st = statusOf(c)
+            const cpu = typeof c.cpuPercent === 'number' ? `${c.cpuPercent.toFixed(1)}%` : '—'
+            const mem = fmtBytes(c.memUsed)
+            return <tr key={c.id}>
+              <td><div className="ident"><span className="ava">{(c.name || '?').slice(0, 1).toUpperCase()}</span><div style={{ minWidth: 0 }}><div className="nm" role="button" onClick={() => setSelected(c)}>{c.name}</div><div className="sub mono">{(c.id || '').slice(0, 8)}</div></div></div></td>
+              <td className="ell mono">{c.usingImage || c.createImage}</td>
+              <td><span className={`status-pill ${STATUS_CLASS[st] === 'g' ? 'sp-ok' : STATUS_CLASS[st] === 'r' ? 'sp-due' : 'sp-trial'}`}><i className="d" />{STATUS_TEXT[st].replace(/^[✓⊗]\s*/, '')}</span></td>
+              <td><div className="duo"><div className="r"><b>{cpu}</b><span className="bar"><i style={{ width: `${Math.min(100, c.cpuPercent || 0)}%` }} /></span></div><div className="r"><b>{mem}</b><span className="bar mem"><i style={{ width: `${Math.min(100, c.memPercent || 0)}%` }} /></span></div></div></td>
+              <td className="tabular">{fmtDuration(c.runningTimeSec)}</td>
+              <td style={{ textAlign: 'right' }}><div className="row-actions">
+                {c.status === 'running'
+                  ? <button className="row-btn danger" onClick={() => doAction('stop', c)}>停止</button>
+                  : <button className="row-btn" onClick={() => doAction('start', c)}>启动</button>}
+                <button className="row-btn" onClick={() => doAction('restart', c)}>重启</button>
+                {st === 'update' ? <button className="row-btn primary" onClick={() => doAction('update', c)}>更新</button> : null}
+                <button className="row-btn" onClick={() => onLogs?.(c)}>日志</button>
+                <button className="row-btn" onClick={() => setSelected(c)}>···</button>
+              </div></td>
+            </tr>
+          })}</tbody>
+        </table></div>
+      </section>
+
+      {selected ? <Drawer container={selected} onClose={() => setSelected(null)} onAction={doAction} onLogs={onLogs} /> : null}
+      <ConfirmDialog title={confirm?.title} message={confirm?.message} danger={confirm?.danger} confirmText={confirm?.confirmText}
+        onCancel={() => setConfirm(null)} onConfirm={() => { confirm?.run?.(); setConfirm(null) }} />
+    </>
+  )
+}

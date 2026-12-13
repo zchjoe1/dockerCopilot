@@ -1,5 +1,5 @@
 import React from 'react'
-import { useImages, useProgress, fmtBytes } from './data'
+import { useImages, useProgress } from './data'
 import { imageAPI } from '../api/client'
 import { ConfirmDialog } from './Confirm'
 import { EmptyState } from './EmptyState'
@@ -14,19 +14,18 @@ export function ImagesPage() {
   const [newTag, setNewTag] = React.useState('')
   const [msg, setMsg] = React.useState('')
 
-  const shown = items.filter((m) => !q || `${m.imageName} ${m.imageTag} ${m.ID}`.toLowerCase().includes(q.toLowerCase()))
+  const shown = items.filter((m) => !q || `${m.name} ${m.tag} ${m.id}`.toLowerCase().includes(q.toLowerCase()))
 
-  const remove = (m, force) => imageAPI.deleteImage(m.ID, force).then((r) => {
-    setMsg(r.data?.code === 200 || r.data?.code === 0 ? `已删除 ${m.imageName}` : (r.data?.msg || '删除失败'))
+  const remove = (m, force) => imageAPI.deleteImage(m.id, force).then((r) => {
+    setMsg(r.data?.code === 200 || r.data?.code === 0 ? `已删除 ${m.name}` : (r.data?.msg || '删除失败'))
     refresh()
   }).catch((e) => setMsg(`删除失败：${e.message}`))
 
   const doTag = async () => {
     if (!tagFor || !newTag) return
-    const fd = new FormData()
-    fd.append('source', tagFor.ID); fd.append('target', newTag)
+    const source = `${tagFor.name}:${tagFor.tag}`
     const apiClient = (await import('../api/client')).default
-    const res = await apiClient.post('/api/image/tag', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    const res = await apiClient.post('/api/image/tag', { source, target: newTag })
     setMsg(res.data?.code === 200 || res.data?.code === 0 ? `已打标签 ${newTag}` : (res.data?.msg || '打标签失败'))
     setTagFor(null); setNewTag(''); refresh()
   }
@@ -51,14 +50,14 @@ export function ImagesPage() {
         <div className="tblwrap"><table className="tbl">
           <colgroup><col style={{ width: '34%' }} /><col style={{ width: '14%' }} /><col style={{ width: '16%' }} /><col style={{ width: '12%' }} /><col style={{ width: '24%' }} /></colgroup>
           <thead><tr><th>镜像</th><th>标签</th><th>ID</th><th>大小</th><th>操作</th></tr></thead>
-          <tbody>{shown.map((m, i) => <tr key={m.ID || i}>
-            <td className="ell mono">{m.imageName || (m.RepoTags?.[0] || '—')}</td>
-            <td><span className="plan">{m.imageTag || '—'}</span></td>
-            <td className="mono sub">{(m.ID || '').replace('sha256:', '').slice(0, 12)}</td>
-            <td className="num">{m.SizeFormat || fmtBytes(m.Size)}</td>
+          <tbody>{shown.map((m, i) => <tr key={m.id || i}>
+            <td className="ell mono">{m.name || '—'}</td>
+            <td><span className="plan">{m.tag || '—'}</span></td>
+            <td className="mono sub">{(m.id || '').replace('sha256:', '').slice(0, 12)}</td>
+            <td className="num">{m.size || '—'}</td>
             <td><div className="rowacts-v3">
-              <button className="mini-btn" onClick={() => { setTagFor(m); setNewTag(`${m.imageName || 'new'}:latest`) }}>Tag</button>
-              <button className="mini-btn danger" onClick={() => setConfirm({ title: `删除镜像 ${m.imageName}？`, message: '删除不可恢复。若镜像正被容器使用，需要勾选强制删除。', confirmText: '确认删除', run: () => remove(m, m.InUsed) })}>删除</button>
+              <button className="mini-btn" onClick={() => { setTagFor(m); setNewTag(`${m.name || 'new'}:${m.tag || 'latest'}`) }}>Tag</button>
+              <button className="mini-btn danger" onClick={() => setConfirm({ title: `删除镜像 ${m.name}？`, message: '删除不可恢复。若镜像正被容器使用，需要勾选强制删除。', confirmText: '确认删除', run: () => remove(m, m.inUsed) })}>删除</button>
             </div></td>
           </tr>)}</tbody>
         </table></div>

@@ -122,6 +122,9 @@ export function ContainersPage({ onAction, onLogs }) {
                   ? <button className="mini-btn danger" onClick={() => doAction('stop', c)}>停止</button>
                   : <button className="mini-btn green" onClick={() => doAction('start', c)}>启动</button>}
                 <button className="mini-btn" onClick={() => doAction('restart', c)}>重启</button>
+                {st === 'update' ? (
+                  <button className="mini-btn warn" onClick={() => doAction('update', c)}>更新</button>
+                ) : null}
                 <button className="mini-btn green" onClick={() => onLogs?.(c)}>日志</button>
                 <button className="mini-btn" title="更多" onClick={() => setSelected(c)}>⋯</button>
               </div></td>

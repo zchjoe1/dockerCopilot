@@ -1,2 +1,2 @@
-// Vesper 01 新界面入口。旧深色控制墙组件保留在 components/ 下但不再挂载。
-export { default } from './vesper/VesperApp.jsx'
+// LedgerPulse 方向02 新界面入口。旧 vesper/ 目录保留不挂载（可回退）。
+export { default } from './ledgerpulse/LedgerPulseApp.jsx'

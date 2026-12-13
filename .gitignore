@@ -44,3 +44,5 @@ __pycache__/
 /frontend/dist/
 # 上游 clone 的原始前端源码目录（已整理到 frontend/，不入库）
 /front-src/
+/design-ledgerpulse/
+/ref-ledgerpulse/

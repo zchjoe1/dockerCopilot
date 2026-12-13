@@ -1,0 +1,27 @@
+/* 详情抽屉：白抽屉右滑，令牌沿用 LedgerPulse lp.css */
+.lp-scrim{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:39}
+.lp-drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);background:var(--bg-canvas);box-shadow:var(--shadow-float);z-index:40;display:flex;flex-direction:column;overflow:hidden;border-left:1px solid var(--hairline)}
+.lp-dh{display:flex;align-items:center;gap:8px;padding:16px 20px;border-bottom:1px solid var(--hairline);flex:none}
+.lp-dh-t{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.lp-dh-t svg{width:16px;height:16px;color:var(--accent)}
+.lp-db{flex:1;min-height:0;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:18px}
+.lp-co{display:flex;align-items:center;gap:12px}
+.lp-ava{width:38px;height:38px;border-radius:9px;background:var(--bg-surface-strong);color:var(--text-secondary);display:grid;place-items:center;font-size:15px;font-weight:600;flex:none}
+.lp-nm{font-size:17px;font-weight:600}
+.lp-sub{font-size:12px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.lp-money{display:flex;align-items:center;gap:12px}
+.lp-v{font-size:28px;font-weight:500;letter-spacing:-.03em}
+.lp-facts{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 16px;margin:0;font-size:13px}
+.lp-facts dt{color:var(--text-muted)}
+.lp-facts dd{margin:0;min-width:0;display:flex;align-items:center}
+.lp-sec{border-top:1px solid var(--hairline);padding-top:14px}
+.lp-sec-h{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:10px}
+.lp-sec-h span{font-weight:400;color:var(--text-muted);font-size:12px}
+.lp-tl{display:flex;flex-direction:column;gap:8px}
+.lp-ev{display:flex;align-items:flex-start;gap:10px;font-size:13px}
+.lp-ic{width:16px;height:16px;border-radius:999px;background:var(--status-paid-bg);color:var(--status-paid-fg);display:grid;place-items:center;font-size:10px;flex:none}
+.lp-ev div{flex:1;min-width:0}
+.lp-ev small{display:block;color:var(--text-muted);font-size:12px}
+.lp-ev time{font-size:11px;color:var(--text-muted);white-space:nowrap}
+.lp-df{display:flex;flex-wrap:wrap;gap:8px;padding:16px 20px;border-top:1px solid var(--hairline);flex:none}
+@media(max-width:600px){.lp-drawer{width:100vw}.lp-facts{grid-template-columns:96px minmax(0,1fr)}}
