@@ -2,7 +2,6 @@ import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { containerAPI } from '../api/client.js'
 import apiClient from '../api/client.js'
-import { useProgress } from '../vesper/data.js'
 import { Shell } from './Shell'
 import { OverviewPage } from './OverviewPage'
 import { ContainersPage } from './ContainersPage'
@@ -46,24 +45,43 @@ function LedgerPulseApp() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.text !== text)), 3000)
   }
 
-  // 更新进度：逐帧更新同一条 toast（固定 id 'update-progress'），不堆一堆。
-  const PROGRESS_ID = 'update-progress'
-  const setProgress = (text, kind) => setToasts((t) => {
-    const rest = t.filter((x) => x.id !== PROGRESS_ID)
-    return text ? [...rest, { id: PROGRESS_ID, text, kind }] : rest
-  })
-  const pollUpdate = useProgress((d, done) => {
-    const step = d.detailMsg || d.status || d.msg || ''
-    if (done) {
-      setProgress(`更新完成${step ? ` · ${step}` : ''}`, 'ok')
-      setTimeout(() => setProgress(null), 4000)
-    } else if (d.status === 'error') {
-      setProgress(`更新失败${step ? ` · ${step}` : ''}`, 'err')
-      setTimeout(() => setProgress(null), 5000)
-    } else {
-      setProgress(`更新中 · ${step || '处理中…'}`, 'progress')
-    }
-  })
+  // 更新进度：每个容器独立一条进度（id → {name, taskID, status, detailMsg, percentage}）。
+  // 多个更新并发时各自轮询、互不覆盖；行内进度（1440）/ 就地卡（390）都读这份 state。
+  const [updateMap, setUpdateMap] = React.useState({})
+  const pollTimers = React.useRef({})
+
+  const setOne = (id, patch) => setUpdateMap((m) => ({ ...m, [id]: { ...(m[id] || {}), ...patch } }))
+
+  // 单容器进度轮询（复用 progressAPI，与 useProgress 同一接口；带 containerId 定位，支持并发）。
+  const startUpdatePoll = (containerId, taskID, name) => {
+    if (pollTimers.current[containerId]) clearInterval(pollTimers.current[containerId])
+    let n = 0
+    const timer = setInterval(async () => {
+      n += 1
+      try {
+        const r = await apiClient.get(`/api/progress/${encodeURIComponent(taskID)}`)
+        const d = r?.data?.data || r?.data || {}
+        const status = d.status || ''
+        const done = status === 'done' || status === 'success' || d.done === true
+        const failed = status === 'error'
+        const pct = typeof d.percentage === 'number' ? d.percentage : undefined
+        setOne(containerId, { name, status, detailMsg: d.detailMsg || d.msg || '', percentage: pct, done, failed })
+        if (done || failed || n > 120) {
+          clearInterval(timer)
+          delete pollTimers.current[containerId]
+          // 完成/失败给一条结果 toast（不逐帧刷），几秒后行内进度自行收起。
+          note(done ? `更新完成 · ${name}` : `更新失败 · ${name}`, done ? 'ok' : 'err')
+          setTimeout(() => setUpdateMap((m) => { const next = { ...m }; delete next[containerId]; return next }), done ? 4000 : 6000)
+          queryClient.invalidateQueries({ queryKey: ['containers'] })
+        }
+      } catch {
+        if (n > 120) { clearInterval(timer); delete pollTimers.current[containerId] }
+      }
+    }, 700)
+    pollTimers.current[containerId] = timer
+  }
+
+  React.useEffect(() => () => { Object.values(pollTimers.current).forEach(clearInterval) }, [])
   const call = async (fn, okText) => {
     try {
       const r = await fn()
@@ -90,13 +108,15 @@ function LedgerPulseApp() {
           // 后端统一包 {code,msg,data}，taskID 在 data.taskID（也可能 taskid）。
           const d = r?.data?.data || r?.data || {}
           const taskID = d.taskID || d.taskid
-          setProgress(`已开始更新 ${c.name} · 准备中…`, 'progress')
-          if (taskID) pollUpdate(taskID)
-          else { setProgress(`已开始更新 ${c.name}`, 'ok'); setTimeout(() => setProgress(null), 3000) }
+          // 立刻在行内/卡片点亮「更新中」，随后由轮询逐帧推进。
+          setOne(id, { name: c.name, status: 'running', detailMsg: '准备更新中…', percentage: 18, done: false, failed: false })
+          if (taskID) startUpdatePoll(id, taskID, c.name)
+          else { setOne(id, { status: 'done', detailMsg: '更新完成', percentage: 100, done: true }); note(`更新完成 · ${c.name}`, 'ok'); setTimeout(() => setUpdateMap((m) => { const n = { ...m }; delete n[id]; return n }), 4000) }
           queryClient.invalidateQueries({ queryKey: ['containers'] })
         } catch (e) {
-          setProgress(`更新 ${c.name} 失败：${e.message}`, 'err')
-          setTimeout(() => setProgress(null), 5000)
+          setOne(id, { status: 'error', detailMsg: e.message, failed: true })
+          note(`更新 ${c.name} 失败：${e.message}`, 'err')
+          setTimeout(() => setUpdateMap((m) => { const n = { ...m }; delete n[id]; return n }), 6000)
         }
       },
     })
@@ -109,7 +129,7 @@ function LedgerPulseApp() {
 
   const pages = {
     overview: <OverviewPage onNav={setPage} />,
-    containers: <ContainersPage onAction={doAction} onLogs={viewLogs} />,
+    containers: <ContainersPage onAction={doAction} onLogs={viewLogs} updateMap={updateMap} />,
     logs: <LogsPage initial={logsFor} />,
     images: <ImagesPage />,
     backups: <BackupsPage />,

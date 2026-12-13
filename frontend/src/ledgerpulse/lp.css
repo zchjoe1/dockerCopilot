@@ -316,3 +316,44 @@ html,body{margin:0;min-height:100%;background:var(--bg-surface);color:var(--text
 /* 整行可点提示（令牌沿用 LedgerPulse） */
 .data-table tr.row-clickable{cursor:pointer}
 .data-table tr.row-clickable:hover td{background:var(--bg-surface-hover)}
+
+/* ===== 更新进度（行内 + 390 就地卡，令牌沿用 LedgerPulse） ===== */
+
+.progress-cell{min-width:190px}
+.progress-cell .top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--accent);font-weight:500}
+.progress-cell .top .spin{width:13px;height:13px;border:2px solid var(--accent-ring);border-top-color:var(--accent);border-radius:999px;display:inline-block;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress-cell .pct{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text-primary)}
+.progress-cell .track{height:5px;border-radius:999px;background:var(--bg-surface-strong);overflow:hidden;margin-top:6px}
+.progress-cell .track i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width var(--t-med) var(--ease-out)}
+.progress-cell .sub{font-size:11px;color:var(--text-muted);margin-top:5px}
+.row-updating{background:var(--accent-soft)}
+.row-updating td{border-bottom-color:var(--accent-ring)}
+.cols th:nth-child(1){width:19%}.cols th:nth-child(2){width:19%}.cols th:nth-child(3){width:11%}.cols th:nth-child(4){width:26%}.cols th:nth-child(5){width:11%}.cols th:nth-child(6){width:14%}
+/* 390 窄屏：表格横滚时更新进度那行会被裁，因此在横滚区外放一张就地可见的进度卡 */
+.m-progress{display:none}
+@media(max-width:560px){
+  .m-progress{display:block;background:var(--accent-soft);border:1px solid var(--accent-ring);border-radius:var(--radius-md);padding:14px 16px;margin:2px 0 4px}
+  .m-progress .top{display:flex;align-items:center;gap:8px}
+  .m-progress .top .spin{width:13px;height:13px;border:2px solid var(--accent-ring);border-top-color:var(--accent);border-radius:999px;animation:spin .8s linear infinite;flex:none}
+  .m-progress .top b{font-size:13px;color:var(--accent);font-weight:600}
+  .m-progress .top .pct{margin-left:auto;font-size:17px;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+  .m-progress .track{height:7px;border-radius:999px;background:var(--bg-canvas);overflow:hidden;margin-top:12px}
+  .m-progress .track i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width var(--t-med) var(--ease-out)}
+  .m-progress .step{font-size:13px;color:var(--accent);font-weight:500;margin-top:10px}
+  .m-progress .phases{font-size:11px;color:var(--text-muted);margin-top:5px;line-height:1.6}
+  .row-updating .progress-cell{display:none}
+  .row-updating .m-tag{display:inline-flex}
+  .m-tag{display:none;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+  .m-progress.done{background:var(--status-paid-bg);border-color:#a7f3d0}
+  .m-progress.done .top b{color:var(--status-paid-fg)}
+  .m-progress.done .top .pct{color:var(--status-paid-fg)}
+  .m-progress.done .track i{background:var(--status-paid-fg)}
+  .m-progress.done .step{color:var(--status-paid-fg)}
+  .m-tag.done{background:var(--status-paid-bg);color:var(--status-paid-fg)}
+}
+
+/* 更新失败态（令牌沿用 LedgerPulse 红） */
+.m-progress.failed{background:var(--status-due-bg);border-color:var(--status-due-fg)}
+.m-progress.failed .top b,.m-progress.failed .top .pct,.m-progress.failed .step{color:var(--status-due-fg)}
+.m-progress.failed .track i{background:var(--status-due-fg)}

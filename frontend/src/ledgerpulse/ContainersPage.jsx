@@ -7,8 +7,47 @@ import { CopyChip } from './Common'
 import { ConfirmDialog } from './Confirm'
 import { Drawer } from './Drawer'
 
+const PHASES = '准备中 → 拉取镜像 → 切换容器 → 完成'
+
+// 行内进度区（1440 表格第4列）：蓝条 + 步骤 + 百分比 + 四阶段；完成转绿、失败转红。
+function InlineProgress({ p }) {
+  const pct = typeof p.percentage === 'number' ? p.percentage : p.done ? 100 : 18
+  const tone = p.failed ? 'var(--status-due-fg)' : p.done ? 'var(--status-paid-fg)' : 'var(--accent)'
+  const step = p.done ? '更新完成' : p.failed ? `更新失败${p.detailMsg ? ` · ${p.detailMsg}` : ''}` : (p.detailMsg || '处理中…')
+  return (
+    <div className="progress-cell">
+      <div className="top">
+        {p.done ? <span style={{ color: tone, fontWeight: 700 }}>✓</span> : p.failed ? <span style={{ color: tone, fontWeight: 700 }}>!</span> : <span className="spin" />}
+        <span style={{ color: tone }}>{step}</span>
+        <span className="pct">{pct}%</span>
+      </div>
+      <div className="track"><i style={{ width: `${pct}%`, background: tone }} /></div>
+      <div className="sub">{PHASES}</div>
+    </div>
+  )
+}
+
+// 390 就地进度卡（横滚区外，占满宽）；完成整卡转绿、失败转红。
+function MobileProgressCard({ p }) {
+  const pct = typeof p.percentage === 'number' ? p.percentage : p.done ? 100 : 18
+  const cls = `m-progress${p.done ? ' done' : ''}${p.failed ? ' failed' : ''}`
+  const step = p.done ? '更新完成' : p.failed ? `更新失败${p.detailMsg ? ` · ${p.detailMsg}` : ''}` : (p.detailMsg || '处理中…')
+  return (
+    <div className={cls}>
+      <div className="top">
+        {p.done ? <span style={{ color: 'var(--status-paid-fg)', fontWeight: 700, width: 15, height: 15 }}>✓</span> : p.failed ? <span style={{ color: 'var(--status-due-fg)', fontWeight: 700, width: 15, height: 15 }}>!</span> : <span className="spin" />}
+        <b>{p.done ? '更新完成' : p.failed ? '更新失败' : '正在更新'} · {p.name}</b>
+        <span className="pct">{pct}%</span>
+      </div>
+      <div className="track"><i style={{ width: `${pct}%` }} /></div>
+      <div className="step">{step}</div>
+      <div className="phases">{PHASES}</div>
+    </div>
+  )
+}
+
 // LedgerPulse 方向02 容器页：四 KPI + 趋势/健康度 + 密集表格 + 行内操作（更新按钮保留）。
-export function ContainersPage({ onAction, onLogs }) {
+export function ContainersPage({ onAction, onLogs, updateMap = {} }) {
   const { items, isLoading, error, refresh } = useContainers()
   const points = useFleetHistory(items)
   const [selected, setSelected] = React.useState(null)
@@ -18,7 +57,10 @@ export function ContainersPage({ onAction, onLogs }) {
 
   const running = items.filter((c) => c.status === 'running').length
   const stopped = items.length - running
-  const updates = items.filter((c) => c.haveUpdate).length
+  // KPI 联动：更新中/完成中的容器从「待更新」里扣除（真数据口径，不硬编码）。
+  const inProgressIds = Object.keys(updateMap).filter((id) => !updateMap[id].done)
+  const updates = Math.max(0, items.filter((c) => c.haveUpdate).length - inProgressIds.length)
+  const updatingCount = Object.keys(updateMap).length
   const validCpu = items.map((c) => c.cpuPercent).filter((v) => typeof v === 'number')
   const avgCpu = validCpu.length ? validCpu.reduce((a, b) => a + b, 0) / validCpu.length : 0
   const totalMem = items.reduce((a, c) => a + (c.memUsed || 0), 0)
@@ -47,13 +89,15 @@ export function ContainersPage({ onAction, onLogs }) {
     { label: '运行中容器', value: String(running), delta: `共 ${items.length} 个`, sub: `${stopped} 已停止` },
     { label: '平均 CPU 占用', value: `${avgCpu.toFixed(1)}%`, delta: '有效值平均', sub: '每 10 秒采样' },
     { label: '内存合计', value: fmtBytes(totalMem), sub: `${items.length} 个容器求和` },
-    { label: '待更新', value: String(updates), delta: `${updates} 个容器`, warn: true, sub: '检测到新镜像摘要' },
+    { label: '待更新', value: String(updates), delta: updatingCount > 0 ? `${updatingCount} 更新中` : `${updates} 个容器`, warn: updates > 0 || updatingCount > 0, sub: updatingCount > 0 ? '正在拉取新镜像' : '检测到新镜像摘要' },
   ]
 
   return (
     <>
       <div className="topbar-right" style={{ paddingBottom: 0, border: 0 }} />
       <KpiStrip items={kpis} />
+      {/* 390 就地进度卡：横滚区外、KPI 与表格之间；1440 由 CSS display:none 隐藏 */}
+      {Object.entries(updateMap).map(([id, p]) => <MobileProgressCard key={id} p={p} />)}
       <section className="analytics-band">
         <div className="surface-panel">
           <div className="panel-head"><span className="panel-title">资源趋势 · 最近 30 分钟</span><span className="panel-meta tabular">峰值 CPU {peakCpu.toFixed(1)}% · 内存 {fmtBytes(totalMem)}</span></div>
@@ -102,18 +146,35 @@ export function ContainersPage({ onAction, onLogs }) {
             // 整行可点弹抽屉（模板手感）；行内操作按钮各自 stopPropagation，避免点按钮同时弹抽屉。
             // 容器名与「···」入口保留（同样弹抽屉），但容器名不再单独绑 onClick——整行已覆盖。
             const stop = (e, fn) => { e.stopPropagation(); fn() }
-            return <tr key={c.id} className="row-clickable" onClick={() => setSelected(c)}>
+            const upd = updateMap[c.id]
+            const upPct = upd ? (typeof upd.percentage === 'number' ? upd.percentage : upd.done ? 100 : 18) : 0
+            const statusLabel = upd ? (upd.done ? '已更新' : upd.failed ? '更新失败' : '更新中') : STATUS_TEXT[st].replace(/^[✓⊗]\s*/, '')
+            const statusTone = upd ? (upd.done ? 'sp-ok' : upd.failed ? 'sp-due' : 'sp-due') : (STATUS_CLASS[st] === 'g' ? 'sp-ok' : STATUS_CLASS[st] === 'r' ? 'sp-due' : 'sp-trial')
+            return <tr key={c.id} className={`row-clickable${upd ? ' row-updating' : ''}`} onClick={() => setSelected(c)}>
               <td><div className="ident"><span className="ava">{(c.name || '?').slice(0, 1).toUpperCase()}</span><div style={{ minWidth: 0 }}><div className="nm">{c.name}</div><div className="sub mono">{(c.id || '').slice(0, 8)}</div></div></div></td>
               <td className="ell mono">{c.usingImage || c.createImage}</td>
-              <td><span className={`status-pill ${STATUS_CLASS[st] === 'g' ? 'sp-ok' : STATUS_CLASS[st] === 'r' ? 'sp-due' : 'sp-trial'}`}><i className="d" />{STATUS_TEXT[st].replace(/^[✓⊗]\s*/, '')}</span></td>
-              <td><div className="duo"><div className="r"><b>{cpu}</b><span className="bar"><i style={{ width: `${Math.min(100, c.cpuPercent || 0)}%` }} /></span></div><div className="r"><b>{mem}</b><span className="bar mem"><i style={{ width: `${Math.min(100, c.memPercent || 0)}%` }} /></span></div></div></td>
+              <td><span className={`status-pill ${statusTone}`}><i className="d" />{statusLabel}</span></td>
+              <td>{upd ? (
+                <>
+                  <InlineProgress p={upd} />
+                  <span className={`m-tag${upd.done ? ' done' : ''}`}>{upd.done ? '已更新' : '更新中'} {upPct}%</span>
+                </>
+              ) : (
+                <div className="duo"><div className="r"><b>{cpu}</b><span className="bar"><i style={{ width: `${Math.min(100, c.cpuPercent || 0)}%` }} /></span></div><div className="r"><b>{mem}</b><span className="bar mem"><i style={{ width: `${Math.min(100, c.memPercent || 0)}%` }} /></span></div></div>
+              )}</td>
               <td className="tabular">{fmtUptime(c.runningTime, c.startedAt)}</td>
               <td style={{ textAlign: 'right' }}><div className="row-actions">
-                {c.status === 'running'
-                  ? <button className="row-btn danger" onClick={(e) => stop(e, () => doAction('stop', c))}>停止</button>
-                  : <button className="row-btn" onClick={(e) => stop(e, () => doAction('start', c))}>启动</button>}
-                <button className="row-btn" onClick={(e) => stop(e, () => doAction('restart', c))}>重启</button>
-                {st === 'update' ? <button className="row-btn primary" onClick={(e) => stop(e, () => doAction('update', c))}>更新</button> : null}
+                {upd ? (
+                  <button className="row-btn" disabled style={{ opacity: .5 }}>更新中</button>
+                ) : (
+                  <>
+                    {c.status === 'running'
+                      ? <button className="row-btn danger" onClick={(e) => stop(e, () => doAction('stop', c))}>停止</button>
+                      : <button className="row-btn" onClick={(e) => stop(e, () => doAction('start', c))}>启动</button>}
+                    <button className="row-btn" onClick={(e) => stop(e, () => doAction('restart', c))}>重启</button>
+                    {st === 'update' ? <button className="row-btn primary" onClick={(e) => stop(e, () => doAction('update', c))}>更新</button> : null}
+                  </>
+                )}
                 <button className="row-btn" onClick={(e) => stop(e, () => onLogs?.(c))}>日志</button>
                 <button className="row-btn" title="详情" onClick={(e) => stop(e, () => setSelected(c))}>···</button>
               </div></td>
