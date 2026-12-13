@@ -99,20 +99,23 @@ export function ContainersPage({ onAction, onLogs }) {
             const st = statusOf(c)
             const cpu = typeof c.cpuPercent === 'number' ? `${c.cpuPercent.toFixed(1)}%` : '—'
             const mem = fmtBytes(c.memUsed)
-            return <tr key={c.id}>
-              <td><div className="ident"><span className="ava">{(c.name || '?').slice(0, 1).toUpperCase()}</span><div style={{ minWidth: 0 }}><div className="nm" role="button" onClick={() => setSelected(c)}>{c.name}</div><div className="sub mono">{(c.id || '').slice(0, 8)}</div></div></div></td>
+            // 整行可点弹抽屉（模板手感）；行内操作按钮各自 stopPropagation，避免点按钮同时弹抽屉。
+            // 容器名与「···」入口保留（同样弹抽屉），但容器名不再单独绑 onClick——整行已覆盖。
+            const stop = (e, fn) => { e.stopPropagation(); fn() }
+            return <tr key={c.id} className="row-clickable" onClick={() => setSelected(c)}>
+              <td><div className="ident"><span className="ava">{(c.name || '?').slice(0, 1).toUpperCase()}</span><div style={{ minWidth: 0 }}><div className="nm">{c.name}</div><div className="sub mono">{(c.id || '').slice(0, 8)}</div></div></div></td>
               <td className="ell mono">{c.usingImage || c.createImage}</td>
               <td><span className={`status-pill ${STATUS_CLASS[st] === 'g' ? 'sp-ok' : STATUS_CLASS[st] === 'r' ? 'sp-due' : 'sp-trial'}`}><i className="d" />{STATUS_TEXT[st].replace(/^[✓⊗]\s*/, '')}</span></td>
               <td><div className="duo"><div className="r"><b>{cpu}</b><span className="bar"><i style={{ width: `${Math.min(100, c.cpuPercent || 0)}%` }} /></span></div><div className="r"><b>{mem}</b><span className="bar mem"><i style={{ width: `${Math.min(100, c.memPercent || 0)}%` }} /></span></div></div></td>
               <td className="tabular">{fmtUptime(c.runningTime, c.startedAt)}</td>
               <td style={{ textAlign: 'right' }}><div className="row-actions">
                 {c.status === 'running'
-                  ? <button className="row-btn danger" onClick={() => doAction('stop', c)}>停止</button>
-                  : <button className="row-btn" onClick={() => doAction('start', c)}>启动</button>}
-                <button className="row-btn" onClick={() => doAction('restart', c)}>重启</button>
-                {st === 'update' ? <button className="row-btn primary" onClick={() => doAction('update', c)}>更新</button> : null}
-                <button className="row-btn" onClick={() => onLogs?.(c)}>日志</button>
-                <button className="row-btn" onClick={() => setSelected(c)}>···</button>
+                  ? <button className="row-btn danger" onClick={(e) => stop(e, () => doAction('stop', c))}>停止</button>
+                  : <button className="row-btn" onClick={(e) => stop(e, () => doAction('start', c))}>启动</button>}
+                <button className="row-btn" onClick={(e) => stop(e, () => doAction('restart', c))}>重启</button>
+                {st === 'update' ? <button className="row-btn primary" onClick={(e) => stop(e, () => doAction('update', c))}>更新</button> : null}
+                <button className="row-btn" onClick={(e) => stop(e, () => onLogs?.(c))}>日志</button>
+                <button className="row-btn" title="详情" onClick={(e) => stop(e, () => setSelected(c))}>···</button>
               </div></td>
             </tr>
           })}</tbody>
