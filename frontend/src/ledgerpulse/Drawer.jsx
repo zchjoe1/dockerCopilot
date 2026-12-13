@@ -42,6 +42,7 @@ export function Drawer({ container, onClose, onAction, onLogs }) {
         </div>
         <div className="lp-df">
           <button className="btn-primary" onClick={() => onLogs?.(container)}>查看日志</button>
+          <button className="btn" onClick={() => act('rename')}>重命名</button>
           <button className="btn" onClick={() => act('restart')}>重启</button>
           <button className="btn" onClick={() => act('update')}>拉取更新</button>
           <button className="btn" onClick={() => act('backup')}>备份配置</button>

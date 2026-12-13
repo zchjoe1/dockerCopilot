@@ -27,8 +27,8 @@ export function CommandPalette({ open, onClose, onNav, onAction }) {
   return (
     <div className="confirm-scrim" onClick={onClose} onKeyDown={onKey}>
       <div className="lp-cmd" onClick={(e) => e.stopPropagation()}>
-        <div className="lp-cmd-s"><Ico.search /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="What would you like to do?" aria-label="命令搜索" /><span className="kbd">Esc</span></div>
-        <div className="lp-cmd-gl">SUGGESTED ACTIONS</div>
+        <div className="lp-cmd-s"><Ico.search /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="搜索命令或页面…" aria-label="命令搜索" /><span className="kbd">Esc</span></div>
+        <div className="lp-cmd-gl">建议操作</div>
         {shown.map((it, i) => { const Icon = it.icon; return (
           <div key={it.key} className={`lp-cmd-i${i === hi ? ' hi' : ''}`} onMouseEnter={() => setHi(i)} onClick={() => { it.run(); onClose() }}>
             <span className="lp-cmd-ic"><Icon /></span><span><b>{it.title}</b><small>{it.sub}</small></span>{i === hi ? <span style={{ marginLeft: 'auto', color: 'var(--text-muted)' }}>↵</span> : null}

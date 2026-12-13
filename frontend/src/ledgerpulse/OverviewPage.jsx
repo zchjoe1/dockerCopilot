@@ -41,10 +41,13 @@ export function OverviewPage({ onNav }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
           <div className="surface-panel">
             <div className="panel-head"><span className="panel-title">容器健康度</span><span className="panel-meta tabular">{items.length} 个</span></div>
-            <div className="health-stack"><i className="settled" style={{ width: `${items.length ? running / items.length * 100 : 0}%` }} /><i className="due" style={{ width: `${items.length ? updates / items.length * 100 : 0}%` }} /></div>
+            <div className="health-stack">
+              <i className="settled" style={{ width: `${items.length ? running / items.length * 100 : 0}%` }} />
+              <i className="pending" style={{ width: `${items.length ? (items.length - running) / items.length * 100 : 0}%` }} />
+            </div>
             <div className="health-rows">
-              <div className="health-row"><span className="swatch" style={{ background: 'var(--text-primary)' }} /><span className="health-name">运行中</span><span className="health-nums tabular"><span className="health-amount">{running}</span></span></div>
-              <div className="health-row"><span className="swatch" style={{ background: 'var(--accent)' }} /><span className="health-name">待更新</span><span className="health-nums tabular"><span className="health-amount">{updates}</span></span></div>
+              <div className="health-row"><span className="swatch" style={{ background: 'var(--text-primary)' }} /><span className="health-name">运行中 · 其中待更新 {updates}</span><span className="health-nums tabular"><span className="health-amount">{running}</span></span></div>
+              <div className="health-row"><span className="swatch" style={{ background: 'var(--status-refund-fg)', opacity: .55 }} /><span className="health-name">已停止</span><span className="health-nums tabular"><span className="health-amount">{items.length - running}</span></span></div>
             </div>
           </div>
           <div className="surface-panel">

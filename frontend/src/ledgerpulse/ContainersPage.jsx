@@ -1,5 +1,5 @@
 import React from 'react'
-import { useContainers, useFleetHistory, fmtBytes, fmtDuration, STATUS_CLASS, STATUS_TEXT, statusOf } from '../vesper/data'
+import { useContainers, useFleetHistory, fmtBytes, fmtUptime, STATUS_CLASS, STATUS_TEXT, statusOf } from '../vesper/data'
 import { Ico } from './Icons'
 import { KpiStrip } from './Shell'
 import { TrendChart } from './TrendChart'
@@ -67,10 +67,14 @@ export function ContainersPage({ onAction, onLogs }) {
         <div className="dc-side">
           <div className="surface-panel">
             <div className="panel-head"><span className="panel-title">容器健康度</span><span className="panel-meta tabular">{items.length} 个</span></div>
-            <div className="health-stack"><i className="settled" style={{ width: `${items.length ? running / items.length * 100 : 0}%` }} /><i className="due" style={{ width: `${items.length ? updates / items.length * 100 : 0}%` }} /></div>
+            {/* 修5：运行中/已停止才互斥；待更新是运行中的子集，用文字层级表达，不当作第三段相加 */}
+            <div className="health-stack">
+              <i className="settled" style={{ width: `${items.length ? running / items.length * 100 : 0}%` }} />
+              <i className="pending" style={{ width: `${items.length ? stopped / items.length * 100 : 0}%` }} />
+            </div>
             <div className="health-rows">
-              <div className="health-row"><span className="swatch" style={{ background: 'var(--text-primary)' }} /><span className="health-name">运行中</span><span className="health-nums tabular"><span className="health-amount">{running}</span></span></div>
-              <div className="health-row"><span className="swatch" style={{ background: 'var(--accent)' }} /><span className="health-name">待更新</span><span className="health-nums tabular"><span className="health-amount">{updates}</span></span></div>
+              <div className="health-row"><span className="swatch" style={{ background: 'var(--text-primary)' }} /><span className="health-name">运行中 · 其中待更新 {updates}</span><span className="health-nums tabular"><span className="health-amount">{running}</span></span></div>
+              <div className="health-row"><span className="swatch" style={{ background: 'var(--status-refund-fg)', opacity: .55 }} /><span className="health-name">已停止</span><span className="health-nums tabular"><span className="health-amount">{stopped}</span></span></div>
             </div>
           </div>
         </div>
@@ -100,7 +104,7 @@ export function ContainersPage({ onAction, onLogs }) {
               <td className="ell mono">{c.usingImage || c.createImage}</td>
               <td><span className={`status-pill ${STATUS_CLASS[st] === 'g' ? 'sp-ok' : STATUS_CLASS[st] === 'r' ? 'sp-due' : 'sp-trial'}`}><i className="d" />{STATUS_TEXT[st].replace(/^[✓⊗]\s*/, '')}</span></td>
               <td><div className="duo"><div className="r"><b>{cpu}</b><span className="bar"><i style={{ width: `${Math.min(100, c.cpuPercent || 0)}%` }} /></span></div><div className="r"><b>{mem}</b><span className="bar mem"><i style={{ width: `${Math.min(100, c.memPercent || 0)}%` }} /></span></div></div></td>
-              <td className="tabular">{fmtDuration(c.runningTimeSec)}</td>
+              <td className="tabular">{fmtUptime(c.runningTime, c.startedAt)}</td>
               <td style={{ textAlign: 'right' }}><div className="row-actions">
                 {c.status === 'running'
                   ? <button className="row-btn danger" onClick={() => doAction('stop', c)}>停止</button>

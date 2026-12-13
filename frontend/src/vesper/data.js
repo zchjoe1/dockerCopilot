@@ -136,6 +136,28 @@ export const fmtDuration = (s) => {
   return `${s} 秒`
 }
 
+// 后端 runningTime 是 Docker 状态串（"Up 23 minutes" / "Up 4 hours (healthy)" / "Exited (0)"）。
+// 解析成中文时长；已停止返回 "—"。startedAt 可作兜底（状态串解析不出时按距今算）。
+export const fmtUptime = (runningTime, startedAt) => {
+  const m = String(runningTime || '').match(/Up\s+(\d+)\s+(second|minute|hour|day|week|month|year)/i)
+  if (m) {
+    const n = Number(m[1])
+    const unit = m[2].toLowerCase()
+    if (unit.startsWith('year')) return `${n} 年`
+    if (unit.startsWith('month')) return `${n} 个月`
+    if (unit.startsWith('week')) return `${n} 周`
+    if (unit.startsWith('day')) return `${n} 天`
+    if (unit.startsWith('hour')) return `${n} 小时`
+    if (unit.startsWith('minute')) return `${n} 分钟`
+    return `${n} 秒`
+  }
+  if (startedAt) {
+    const ms = Date.now() - Date.parse(startedAt)
+    if (Number.isFinite(ms) && ms > 0) return fmtDuration(Math.floor(ms / 1000))
+  }
+  return '—'
+}
+
 export const statusOf = (c) => {
   const st = String(c.status || '').toLowerCase()
   if (c.haveUpdate) return 'update'

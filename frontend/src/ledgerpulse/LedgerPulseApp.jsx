@@ -21,7 +21,7 @@ function LedgerPulseApp() {
   const [authed, setAuthed] = React.useState(() => !!localStorage.getItem('docker_copilot_token'))
   const [page, setPage] = React.useState(() => {
     const p = new URLSearchParams(window.location.search).get('p')
-    return PAGES.includes(p) ? p : 'containers'
+    return PAGES.includes(p) ? p : 'overview'
   })
   const [command, setCommand] = React.useState(false)
   const [logsFor, setLogsFor] = React.useState(null)

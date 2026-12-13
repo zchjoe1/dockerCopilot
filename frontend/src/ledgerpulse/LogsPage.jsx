@@ -11,6 +11,7 @@ export function LogsPage({ initial }) {
   const [name, setName] = React.useState(initial?.name || '')
   const [tail, setTail] = React.useState(100)
   const [q, setQ] = React.useState('')
+  const [levelFilter, setLevelFilter] = React.useState('all')
   const [autoScroll, setAutoScroll] = React.useState(true)
   const [paused, setPaused] = React.useState(false)
   const [lines, setLines] = React.useState([])
@@ -36,7 +37,7 @@ export function LogsPage({ initial }) {
   }, [name, tail, paused])
   React.useEffect(() => { if (autoScroll && boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight }, [lines.length, autoScroll])
 
-  const shown = lines.filter((l) => !q || `${l.level} ${l.text}`.toLowerCase().includes(q.toLowerCase()))
+  const shown = lines.filter((l) => (levelFilter === 'all' || l.level === levelFilter) && (!q || `${l.level} ${l.text}`.toLowerCase().includes(q.toLowerCase())))
   const errs = lines.filter((l) => l.level === 'e').length
   const warns = lines.filter((l) => l.level === 'w').length
   const copy = () => navigator.clipboard?.writeText(shown.map((l) => `${l.ts} ${l.text}`).join('\n'))
@@ -59,6 +60,7 @@ export function LogsPage({ initial }) {
         <select className="control-select" value={name} onChange={(e) => setName(e.target.value)} aria-label="选择容器"><option value="">选择容器</option>{items.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}</select>
         <select className="control-select" value={tail} onChange={(e) => setTail(Number(e.target.value))} aria-label="行数"><option value={100}>最近 100 行</option><option value={500}>最近 500 行</option></select>
         <div className="search-wrap"><Ico.search /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索日志…" aria-label="搜索日志" style={{ border: 0, outline: 0, background: 'transparent', width: '100%', color: 'var(--text-primary)' }} /></div>
+        <div className="filter-pills">{[[ 'all','全部'],['i','信息'],['w','警告'],['e','错误']].map(([id,label])=><button key={id} className={`filter-pill${levelFilter===id?' is-active':''}`} onClick={()=>setLevelFilter(id)}>{label}</button>)}</div>
         <span className="auto"><span className="log-sw" onClick={() => setAutoScroll((v) => !v)}><i style={autoScroll ? {} : { left: 2, right: 'auto' }} /></span>自动滚动</span>
         <button className="btn sm" onClick={copy}>复制</button><button className="btn sm" onClick={download}>下载</button>
         <button className="btn sm" onClick={() => setPaused((v) => !v)}>{paused ? '继续' : '暂停'}</button>
