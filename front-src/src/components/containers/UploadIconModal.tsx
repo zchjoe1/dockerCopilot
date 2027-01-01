@@ -3,10 +3,11 @@ import { ImagePlus, Loader2, Upload } from 'lucide-react'
 import type { ContainerInfo } from '@/api'
 import { Modal } from '@/components/Modal'
 import { parseImageRef } from '@/utils/format'
+import { ContainerAvatar } from './ContainerAvatar'
 
 interface UploadIconModalProps {
   container: ContainerInfo | null
-  currentIconUrl: string | null
+  currentIconUrls: string[]
   submitting: boolean
   onClose: () => void
   onSubmit: (imageName: string, file: File) => void
@@ -16,7 +17,7 @@ const VALID_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._/:-]*$/
 
 export function UploadIconModal({
   container,
-  currentIconUrl,
+  currentIconUrls,
   submitting,
   onClose,
   onSubmit,
@@ -28,7 +29,12 @@ export function UploadIconModal({
 
   useEffect(() => {
     if (container) {
-      const { repo } = parseImageRef(container.createImage || container.usingImage || '')
+      const candidate =
+        container.createImage ||
+        (container.usingImage && !container.usingImage.startsWith('sha256:')
+          ? container.usingImage
+          : '')
+      const { repo } = parseImageRef(candidate)
       setImageName(repo || container.name)
       setFile(null)
       setPreviewUrl(null)
@@ -96,12 +102,14 @@ export function UploadIconModal({
             onClick={() => fileInputRef.current?.click()}
             className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[18px] border border-dashed border-[var(--ios-fill-strong)] bg-[var(--ios-fill)] transition hover:border-[var(--ios-accent)]"
           >
-            {previewUrl || currentIconUrl ? (
+            {previewUrl ? (
               <img
-                src={previewUrl ?? currentIconUrl ?? ''}
+                src={previewUrl}
                 alt="图标预览"
                 className="h-full w-full object-contain p-1.5"
               />
+            ) : currentIconUrls.length > 0 && container ? (
+              <ContainerAvatar name={container.name} iconUrls={currentIconUrls} size="lg" />
             ) : (
               <ImagePlus className="h-6 w-6 text-[var(--ios-fg-tertiary)] group-hover:text-[var(--ios-accent)]" />
             )}

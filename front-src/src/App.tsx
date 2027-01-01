@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ensureAuthToken, getLocalVersion } from '@/api'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import { useAppRouter } from '@/navigation/routes'
 import { AppShell, type ShellSummary } from '@/components/AppShell'
 import { ContainersPage } from '@/pages/ContainersPage'
-import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { ImagesPage } from '@/pages/ImagesPage'
+import { BackupsPage } from '@/pages/BackupsPage'
+import { ComposePage } from '@/pages/ComposePage'
+import { LogsPage } from '@/pages/LogsPage'
+import { SettingsPage } from '@/pages/SettingsPage'
 
 function AppContent() {
   const { page, search, navigate } = useAppRouter()
@@ -42,6 +46,12 @@ function AppContent() {
     [],
   )
 
+  const handleVersionLoaded = useCallback((version: string) => {
+    setSummary((prev) =>
+      prev.backendVersion === version ? prev : { ...prev, backendVersion: version },
+    )
+  }, [])
+
   const handleOpenLogs = useCallback(
     (containerName: string) => {
       navigate('logs', { container: containerName })
@@ -49,20 +59,38 @@ function AppContent() {
     [navigate],
   )
 
+  const handleLogContainerSelect = useCallback((containerName: string) => {
+    const url = containerName
+      ? `/manager/logs?${new URLSearchParams({ container: containerName }).toString()}`
+      : '/manager/logs'
+    if (window.location.pathname + window.location.search !== url) {
+      window.history.replaceState(null, '', url)
+    }
+  }, [])
+
+  const logTargetContainer = useMemo(
+    () => (page === 'logs' ? new URLSearchParams(search).get('container') : null),
+    [page, search],
+  )
+
   return (
     <AppShell currentPage={page} onNavigate={(next) => navigate(next)} summary={summary}>
-      {page === 'containers' ? (
+      {page === 'containers' && (
         <ContainersPage
           onSummaryChange={handleContainerSummary}
           onOpenContainerLogs={handleOpenLogs}
         />
-      ) : (
-        <PlaceholderPage
-          page={page}
-          search={search}
-          onBackToContainers={() => navigate('containers')}
+      )}
+      {page === 'images' && <ImagesPage />}
+      {page === 'backups' && <BackupsPage />}
+      {page === 'compose' && <ComposePage />}
+      {page === 'logs' && (
+        <LogsPage
+          initialContainer={logTargetContainer}
+          onSelectContainer={handleLogContainerSelect}
         />
       )}
+      {page === 'settings' && <SettingsPage onVersionLoaded={handleVersionLoaded} />}
     </AppShell>
   )
 }

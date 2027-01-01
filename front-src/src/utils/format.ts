@@ -1,4 +1,5 @@
 import type { ContainerInfo } from '@/api'
+import { resolveContainerIcons } from '@/utils/containerIcons'
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'
@@ -40,22 +41,7 @@ export function resolveContainerIcon(
   container: ContainerInfo,
   customIcons: Record<string, string>,
 ): string | null {
-  const candidates: string[] = []
-  const img = container.usingImage || container.createImage || ''
-  if (img) {
-    const { repo, shortName } = parseImageRef(img)
-    candidates.push(img, repo, shortName, shortName.toLowerCase())
-  }
-  if (container.name) {
-    candidates.push(container.name, container.name.toLowerCase())
-  }
-
-  for (const key of candidates) {
-    if (key && customIcons[key]) {
-      return customIcons[key]
-    }
-  }
-  return null
+  return resolveContainerIcons(container, customIcons)[0] ?? null
 }
 
 const AVATAR_GRADIENTS = [
