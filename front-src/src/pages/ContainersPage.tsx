@@ -31,8 +31,6 @@ import { useToast } from '@/contexts/ToastContext'
 import { formatBytes, formatBytesCompact, formatCpu } from '@/utils/format'
 import { resolveContainerIcons } from '@/utils/containerIcons'
 import { ContainerCard } from '@/components/containers/ContainerCard'
-import { ContainerMobileRow } from '@/components/containers/ContainerMobileRow'
-import { ContainerActionSheet } from '@/components/containers/ContainerActionSheet'
 import { UpdateContainerModal } from '@/components/containers/UpdateContainerModal'
 import { RenameContainerModal } from '@/components/containers/RenameContainerModal'
 import { UploadIconModal } from '@/components/containers/UploadIconModal'
@@ -101,7 +99,6 @@ export function ContainersPage({
   }, [requestedFilter])
 
   const [busyMap, setBusyMap] = useState<Record<string, string>>({})
-  const [sheetTargetId, setSheetTargetId] = useState<string | null>(null)
   const [updateTarget, setUpdateTarget] = useState<ContainerInfo | null>(null)
   const [renameTarget, setRenameTarget] = useState<ContainerInfo | null>(null)
   const [iconTarget, setIconTarget] = useState<ContainerInfo | null>(null)
@@ -408,10 +405,6 @@ export function ContainersPage({
   }
 
   const taskList = Object.values(tasks)
-  const sheetTarget = useMemo(
-    () => (sheetTargetId ? containers.find((c) => c.id === sheetTargetId) ?? null : null),
-    [containers, sheetTargetId],
-  )
 
   return (
     <div className="space-y-3 sm:space-y-5">
@@ -707,39 +700,36 @@ export function ContainersPage({
 
       {/* Loading Skeletons */}
       {loading && (
-        <>
-          <div className="ios-card divide-y divide-[var(--ios-separator)] overflow-hidden rounded-[18px] md:hidden">
-            {Array.from({ length: 7 }).map((_, idx) => (
-              <div key={idx} className="flex animate-pulse items-center gap-2.5 px-3 py-2.5">
-                <div className="h-9 w-9 shrink-0 rounded-[11px] bg-[var(--ios-fill)]" />
-                <div className="flex-1 space-y-1.5">
-                  <div className="h-3.5 w-2/5 rounded bg-[var(--ios-fill)]" />
-                  <div className="h-2.5 w-3/5 rounded bg-[var(--ios-fill)]" />
+        <div className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="ios-card h-[222px] animate-pulse rounded-[22px] p-4 sm:rounded-[24px] sm:p-5"
+            >
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-[14px] bg-[var(--ios-fill)]" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 w-2/5 rounded-md bg-[var(--ios-fill)]" />
+                  <div className="h-3 w-3/5 rounded-md bg-[var(--ios-fill)]" />
                 </div>
-                <div className="h-6 w-11 rounded-full bg-[var(--ios-fill)]" />
+                <div className="h-5 w-14 rounded-full bg-[var(--ios-fill)]" />
               </div>
-            ))}
-          </div>
-
-          <div className="hidden grid-cols-1 gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="ios-card h-[214px] animate-pulse rounded-[20px] p-5"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="h-11 w-11 rounded-[14px] bg-[var(--ios-fill)]" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-4 w-2/5 rounded-md bg-[var(--ios-fill)]" />
-                    <div className="h-3 w-3/5 rounded-md bg-[var(--ios-fill)]" />
-                  </div>
+              <div className="mt-3.5 h-8 rounded-[13px] bg-[var(--ios-fill)]" />
+              <div className="mt-3 h-12 rounded-[14px] bg-[var(--ios-fill)]/70" />
+              <div className="mt-4 flex items-center justify-between border-t border-[var(--ios-border)] pt-3">
+                <div className="flex gap-1.5">
+                  <div className="h-[34px] w-16 rounded-[11px] bg-[var(--ios-fill)]" />
+                  <div className="h-[34px] w-16 rounded-[11px] bg-[var(--ios-fill)]" />
                 </div>
-                <div className="mt-4 h-9 rounded-xl bg-[var(--ios-fill)]" />
-                <div className="mt-3 h-12 rounded-xl bg-[var(--ios-fill)]/70" />
+                <div className="flex gap-1.5">
+                  <div className="h-[34px] w-[34px] rounded-[11px] bg-[var(--ios-fill)]" />
+                  <div className="h-[34px] w-[34px] rounded-[11px] bg-[var(--ios-fill)]" />
+                  <div className="h-[34px] w-16 rounded-[11px] bg-[var(--ios-fill)]" />
+                </div>
               </div>
-            ))}
-          </div>
-        </>
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Empty Search/Filter Result */}
@@ -771,49 +761,29 @@ export function ContainersPage({
         </div>
       )}
 
-      {/* Container List: Mobile Compact iOS Inset Grouped List (< md) + Desktop Cards Grid (>= md) */}
+      {/* Container Cards Grid */}
       {!loading && visibleContainers.length > 0 && (
-        <>
-          <section
-            aria-label="容器列表"
-            className="ios-card divide-y divide-[var(--ios-separator)] overflow-hidden rounded-[18px] md:hidden"
-          >
-            {visibleContainers.map((c) => (
-              <ContainerMobileRow
-                key={c.id}
-                container={c}
-                iconUrls={resolveContainerIcons(c, icons)}
-                busyAction={busyMap[c.id] ?? null}
-                activeTask={taskByContainer[c.id]}
-                onOpenSheet={(item) => setSheetTargetId(item.id)}
-                onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
-                onOpenUpdate={setUpdateTarget}
-              />
-            ))}
-          </section>
-
-          <section
-            aria-label="容器卡片列表"
-            className="hidden grid-cols-1 gap-4 md:grid md:grid-cols-2 xl:grid-cols-3"
-          >
-            {visibleContainers.map((c) => (
-              <ContainerCard
-                key={c.id}
-                container={c}
-                iconUrls={resolveContainerIcons(c, icons)}
-                busyAction={busyMap[c.id] ?? null}
-                activeTask={taskByContainer[c.id]}
-                onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
-                onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
-                onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
-                onOpenUpdate={setUpdateTarget}
-                onOpenRename={setRenameTarget}
-                onOpenLogs={(item) => onOpenContainerLogs(item.name)}
-                onOpenIconUpload={setIconTarget}
-              />
-            ))}
-          </section>
-        </>
+        <section
+          aria-label="容器卡片列表"
+          className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3"
+        >
+          {visibleContainers.map((c) => (
+            <ContainerCard
+              key={c.id}
+              container={c}
+              iconUrls={resolveContainerIcons(c, icons)}
+              busyAction={busyMap[c.id] ?? null}
+              activeTask={taskByContainer[c.id]}
+              onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
+              onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
+              onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
+              onOpenUpdate={setUpdateTarget}
+              onOpenRename={setRenameTarget}
+              onOpenLogs={(item) => onOpenContainerLogs(item.name)}
+              onOpenIconUpload={setIconTarget}
+            />
+          ))}
+        </section>
       )}
 
       {/* Subtle Footer Timestamp */}
@@ -823,22 +793,6 @@ export function ContainersPage({
           {lastUpdated.toLocaleTimeString('zh-CN', { hour12: false })}
         </div>
       )}
-
-      {/* Mobile iOS Action Sheet */}
-      <ContainerActionSheet
-        container={sheetTarget}
-        iconUrls={sheetTarget ? resolveContainerIcons(sheetTarget, icons) : []}
-        busyAction={sheetTarget ? busyMap[sheetTarget.id] ?? null : null}
-        activeTask={sheetTarget ? taskByContainer[sheetTarget.id] : undefined}
-        onClose={() => setSheetTargetId(null)}
-        onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
-        onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
-        onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
-        onOpenUpdate={setUpdateTarget}
-        onOpenRename={setRenameTarget}
-        onOpenLogs={(item) => onOpenContainerLogs(item.name)}
-        onOpenIconUpload={setIconTarget}
-      />
 
       {/* Modals */}
       <UpdateContainerModal
