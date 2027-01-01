@@ -62,7 +62,7 @@ export function AppShell({
   return (
     <div className="min-h-full bg-[var(--ios-bg)] text-[var(--ios-fg)] transition-colors duration-200">
       {/* Desktop Sidebar */}
-      <aside className="ios-chrome fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[var(--ios-border)] lg:flex">
+      <aside className="ios-chrome fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r-[0.5px] border-[var(--ios-separator)] lg:flex">
         {/* Brand */}
         <div className="flex items-center gap-3 px-5 pt-6 pb-5">
           <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border border-[var(--ios-border)] bg-[var(--ios-card)] shadow-sm">
@@ -91,16 +91,16 @@ export function AppShell({
                 key={route.id}
                 type="button"
                 onClick={() => onNavigate(route.id)}
-                className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] font-medium transition-all active:scale-[0.98] ${
+                className={`group flex w-full items-center gap-3 rounded-[13px] px-3 py-2.5 text-left text-[14px] font-semibold tracking-[-0.01em] transition-all active:scale-[0.98] ${
                   active
-                    ? 'bg-[var(--ios-accent)] text-white shadow-sm'
+                    ? 'bg-[var(--ios-accent)]/14 text-[var(--ios-accent)] shadow-[inset_0_0_0_0.5px_color-mix(in_srgb,var(--ios-accent)_22%,transparent)]'
                     : 'text-[var(--ios-fg-secondary)] hover:bg-[var(--ios-fill)] hover:text-[var(--ios-fg)]'
                 }`}
               >
                 <Icon
                   className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${
                     active
-                      ? 'scale-105 text-white'
+                      ? 'scale-105 text-[var(--ios-accent)]'
                       : 'text-[var(--ios-fg-tertiary)] group-hover:scale-105 group-hover:text-[var(--ios-fg)]'
                   }`}
                 />
@@ -113,7 +113,7 @@ export function AppShell({
                         title={`${updatable} 个容器可更新`}
                         className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
                           active
-                            ? 'bg-white/25 text-white'
+                            ? 'bg-[var(--ios-orange)]/20 text-[var(--ios-orange)]'
                             : 'bg-[var(--ios-orange)]/15 text-[var(--ios-orange)]'
                         }`}
                       >
@@ -123,7 +123,7 @@ export function AppShell({
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                         active
-                          ? 'bg-white/20 text-white'
+                          ? 'bg-[var(--ios-accent)]/16 text-[var(--ios-accent)]'
                           : 'bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)]'
                       }`}
                     >
@@ -229,7 +229,7 @@ export function AppShell({
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
         <nav
           aria-label="底部导航"
-          className="ios-floating-tabbar pointer-events-auto mx-auto grid max-w-[460px] grid-cols-6 gap-0.5 rounded-[30px] p-1.5"
+          className="ios-floating-tabbar pointer-events-auto mx-auto grid max-w-[460px] grid-cols-6 gap-0.5 rounded-[32px] p-1.5"
         >
           {ROUTES.map((route) => {
             const Icon = NAV_ICONS[route.id]
@@ -240,9 +240,9 @@ export function AppShell({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onNavigate(route.id)}
-                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] px-0.5 py-1.5 transition-all duration-200 active:scale-95 ${
+                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[26px] px-0.5 py-1.5 transition-all duration-300 active:scale-[0.93] ${
                   active
-                    ? 'bg-[var(--ios-accent)]/16 text-[var(--ios-accent)] ring-1 ring-[var(--ios-accent)]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] dark:bg-[var(--ios-accent)]/24 dark:ring-[var(--ios-accent)]/30'
+                    ? 'bg-black/[0.07] text-[var(--ios-accent)] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.5)] dark:bg-white/[0.14]'
                     : 'text-[var(--ios-fg-secondary)] hover:text-[var(--ios-fg)]'
                 }`}
               >
@@ -259,7 +259,7 @@ export function AppShell({
                     </span>
                   )}
                 </div>
-                <span className="max-w-full truncate text-[10px] leading-none font-medium tracking-tight">
+                <span className="max-w-full truncate text-[10px] leading-none font-semibold tracking-[-0.01em]">
                   {route.shortLabel}
                 </span>
               </button>

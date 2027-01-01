@@ -63,7 +63,7 @@ export function Modal({
   // 否则弹窗背板会相对超高页面容器定位，卡片可能跑出视口只剩遮罩。
   return createPortal(
     <div
-      className="dc-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/55 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
+      className="dc-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/40 px-2.5 pt-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-[6px] dark:bg-black/60 sm:items-center sm:p-4"
       onPointerDown={(e) => {
         pointerDownOnBackdropRef.current = e.target === e.currentTarget
       }}
@@ -78,12 +78,13 @@ export function Modal({
       aria-label={title}
     >
       <div
-        className={`dc-modal-in ios-card flex max-h-[88dvh] w-full flex-col ${size === 'lg' ? 'max-w-lg' : 'max-w-md'} overflow-hidden rounded-[22px] text-[var(--ios-fg)] shadow-2xl`}
+        className={`dc-modal-in ios-modal flex max-h-[88dvh] w-full flex-col ${size === 'lg' ? 'max-w-lg' : 'max-w-md'} overflow-hidden rounded-[28px] text-[var(--ios-fg)] sm:rounded-[26px]`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ios-border)] px-5 py-4">
+        <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-9 shrink-0 rounded-full bg-[var(--ios-fill-strong)] sm:hidden" />
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ios-separator)] px-5 pt-3 pb-3.5 sm:py-4">
           <div className="min-w-0">
-            <h2 className="text-[16px] font-semibold tracking-tight">{title}</h2>
+            <h2 className="text-[17px] font-semibold tracking-[-0.02em]">{title}</h2>
             {subtitle && (
               <p className="mt-0.5 truncate text-[12px] text-[var(--ios-fg-tertiary)]">{subtitle}</p>
             )}
@@ -103,7 +104,7 @@ export function Modal({
         </div>
 
         {footer && (
-          <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[var(--ios-border)] bg-[var(--ios-card-elevated)]/60 px-5 py-3.5">
+          <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[var(--ios-separator)] bg-[var(--ios-card-elevated)]/50 px-5 py-3.5">
             {footer}
           </div>
         )}
