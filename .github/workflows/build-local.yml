@@ -6,7 +6,7 @@ name: build-local
 #   3) 推到 zchjoe/dockercopilot:local（不覆盖上游的 latest / latest-dev 标签）
 on:
   push:
-    branches: [ 'local/**' ]
+    branches: [ 'local/**', 'latest' ]
   workflow_dispatch:
 
 jobs:
