@@ -9,6 +9,8 @@ export interface ContainerInfo {
   createTime: string
   runningTime: string
   haveUpdate: boolean
+  ports?: string[] | null
+  networkMode?: string | null
   cpuPercent?: number | null
   memUsed?: number | null
   memLimit?: number | null

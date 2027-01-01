@@ -8,6 +8,7 @@ import {
   Cpu,
   MemoryStick,
   Clock,
+  Network,
   Loader2,
 } from 'lucide-react'
 import type { ContainerInfo, TaskProgress } from '@/api'
@@ -15,6 +16,7 @@ import {
   formatBytes,
   formatCpu,
   parseImageRef,
+  summarizeContainerPorts,
   translateContainerStatus,
 } from '@/utils/format'
 import { ContainerAvatar } from './ContainerAvatar'
@@ -56,6 +58,7 @@ export function ContainerCard({
   const statusMeta = translateContainerStatus(container.status)
   const imageText = container.createImage || container.usingImage || 'unknown'
   const { repo, tag } = parseImageRef(imageText)
+  const portSummary = summarizeContainerPorts(container.ports, container.networkMode)
   const hasStats = container.cpuPercent != null || container.memUsed != null
   const isUpdating = Boolean(activeTask && !activeTask.isDone)
   const disabled = Boolean(busyAction) || isUpdating
@@ -131,6 +134,17 @@ export function ContainerCard({
                 <Clock className="h-3 w-3 shrink-0" />
                 <span className="truncate">{container.runningTime || container.createTime}</span>
               </span>
+
+              {portSummary.all.length > 0 && (
+                <span
+                  title={`端口：${portSummary.all.join(', ')}`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--ios-fill)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ios-fg-secondary)]"
+                >
+                  <Network className="h-3 w-3 opacity-70" />
+                  {portSummary.primary}
+                  {portSummary.extraCount > 0 ? ` +${portSummary.extraCount}` : ''}
+                </span>
+              )}
             </div>
           </div>
         </div>

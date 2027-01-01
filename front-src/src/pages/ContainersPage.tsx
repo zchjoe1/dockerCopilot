@@ -28,9 +28,11 @@ import {
   type TaskProgress,
 } from '@/api'
 import { useToast } from '@/contexts/ToastContext'
-import { formatBytes, formatCpu } from '@/utils/format'
+import { formatBytes, formatBytesCompact, formatCpu } from '@/utils/format'
 import { resolveContainerIcons } from '@/utils/containerIcons'
 import { ContainerCard } from '@/components/containers/ContainerCard'
+import { ContainerMobileRow } from '@/components/containers/ContainerMobileRow'
+import { ContainerActionSheet } from '@/components/containers/ContainerActionSheet'
 import { UpdateContainerModal } from '@/components/containers/UpdateContainerModal'
 import { RenameContainerModal } from '@/components/containers/RenameContainerModal'
 import { UploadIconModal } from '@/components/containers/UploadIconModal'
@@ -88,6 +90,7 @@ export function ContainersPage({
   const [sortBy, setSortBy] = useState<SortKey>('update_first')
 
   const [busyMap, setBusyMap] = useState<Record<string, string>>({})
+  const [sheetTargetId, setSheetTargetId] = useState<string | null>(null)
   const [updateTarget, setUpdateTarget] = useState<ContainerInfo | null>(null)
   const [renameTarget, setRenameTarget] = useState<ContainerInfo | null>(null)
   const [iconTarget, setIconTarget] = useState<ContainerInfo | null>(null)
@@ -394,37 +397,44 @@ export function ContainersPage({
   }
 
   const taskList = Object.values(tasks)
+  const sheetTarget = useMemo(
+    () => (sheetTargetId ? containers.find((c) => c.id === sheetTargetId) ?? null : null),
+    [containers, sheetTargetId],
+  )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--ios-fg)] sm:text-[28px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:items-end sm:gap-3">
+        <div className="min-w-0">
+          <h1 className="hidden text-[28px] font-bold tracking-tight text-[var(--ios-fg)] lg:block">
             容器
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--ios-fg-tertiary)]">
-            <span>管理运行态、实时资源与镜像更新</span>
-            {stats.hasTelemetry && (
-              <span className="inline-flex items-center gap-2.5 rounded-full bg-[var(--ios-fill)] px-2.5 py-0.5 text-[12px] text-[var(--ios-fg-secondary)] tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--ios-fg-tertiary)] lg:mt-1 lg:text-[13px]">
+            <span className="hidden sm:inline">管理运行态、实时资源与镜像更新</span>
+            {stats.hasTelemetry ? (
+              <span className="inline-flex items-center gap-2 rounded-full bg-[var(--ios-fill)] px-2.5 py-1 text-[11.5px] text-[var(--ios-fg-secondary)] tabular-nums sm:gap-2.5 sm:py-0.5 sm:text-[12px]">
                 <span className="inline-flex items-center gap-1">
                   <Cpu className="h-3 w-3 text-[var(--ios-accent)]" />
                   {formatCpu(stats.totalCpu)}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <MemoryStick className="h-3 w-3 text-[var(--ios-green)]" />
-                  {formatBytes(stats.totalMem)}
+                  <span className="sm:hidden">{formatBytesCompact(stats.totalMem)}</span>
+                  <span className="hidden sm:inline">{formatBytes(stats.totalMem)}</span>
                 </span>
               </span>
+            ) : (
+              <span className="sm:hidden">运行态与更新概览</span>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setAutoRefresh((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium transition active:scale-95 ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition active:scale-95 sm:px-3 sm:py-1.5 sm:text-[12px] ${
               autoRefresh
                 ? 'bg-[var(--ios-green)]/12 text-[var(--ios-green)]'
                 : 'bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)]'
@@ -436,14 +446,15 @@ export function ContainersPage({
                 autoRefresh ? 'animate-pulse bg-[var(--ios-green)]' : 'bg-[var(--ios-fg-tertiary)]'
               }`}
             />
-            {autoRefresh ? '实时 10s' : '已暂停轮询'}
+            {autoRefresh ? '10s' : '已暂停'}
+            <span className="hidden sm:inline">{autoRefresh ? ' 实时' : '轮询'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => void fetchContainers(false)}
             disabled={refreshing}
-            className="ios-card inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60"
+            className="ios-card inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60 sm:px-3.5 sm:py-1.5 sm:text-[13px]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             刷新
@@ -451,39 +462,50 @@ export function ContainersPage({
         </div>
       </div>
 
-      {/* KPI Widget Strip */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="容器概览">
+      {/* KPI Widget Strip (compact 4-col filter strip on mobile, full cards on sm+) */}
+      <section className="grid grid-cols-4 gap-1.5 sm:gap-3" aria-label="容器概览">
         {[
           {
             key: 'all' as FilterKey,
             label: '全部容器',
+            shortLabel: '全部',
             value: stats.total,
             icon: Box,
             accent: 'text-[var(--ios-accent)] bg-[var(--ios-accent)]/14',
+            numTone: 'text-[var(--ios-fg)]',
           },
           {
             key: 'running' as FilterKey,
             label: '运行中',
+            shortLabel: '运行中',
             value: stats.running,
             icon: Activity,
             accent: 'text-[var(--ios-green)] bg-[var(--ios-green)]/14',
+            numTone: 'text-[var(--ios-green)] sm:text-[var(--ios-fg)]',
           },
           {
             key: 'stopped' as FilterKey,
             label: '已停止',
+            shortLabel: '已停止',
             value: stats.stopped,
             icon: PowerOff,
             accent: 'text-[var(--ios-fg-secondary)] bg-[var(--ios-fill)]',
+            numTone: 'text-[var(--ios-fg-secondary)] sm:text-[var(--ios-fg)]',
           },
           {
             key: 'updatable' as FilterKey,
             label: '可更新',
+            shortLabel: '可更新',
             value: stats.updatable,
             icon: ArrowUpCircle,
             accent:
               stats.updatable > 0
                 ? 'text-[var(--ios-orange)] bg-[var(--ios-orange)]/16'
                 : 'text-[var(--ios-fg-secondary)] bg-[var(--ios-fill)]',
+            numTone:
+              stats.updatable > 0
+                ? 'text-[var(--ios-orange)] sm:text-[var(--ios-fg)]'
+                : 'text-[var(--ios-fg-secondary)] sm:text-[var(--ios-fg)]',
           },
         ].map((card) => {
           const Icon = card.icon
@@ -493,21 +515,26 @@ export function ContainersPage({
               key={card.key}
               type="button"
               onClick={() => setFilter(card.key)}
-              className={`ios-card flex items-center justify-between rounded-[18px] p-4 text-left transition-all active:scale-[0.98] ${
+              className={`ios-card flex flex-col items-center justify-center rounded-[14px] px-1.5 py-2 text-center transition-all active:scale-[0.97] sm:flex-row sm:items-center sm:justify-between sm:rounded-[18px] sm:p-4 sm:text-left ${
                 selected
                   ? 'ring-2 ring-[var(--ios-accent)]'
                   : 'hover:border-[var(--ios-fill-strong)]'
               }`}
             >
-              <div>
-                <div className="text-[12px] font-medium text-[var(--ios-fg-tertiary)]">
-                  {card.label}
+              <div className="min-w-0">
+                <div className="truncate text-[10.5px] font-medium text-[var(--ios-fg-tertiary)] sm:text-[12px]">
+                  <span className="sm:hidden">{card.shortLabel}</span>
+                  <span className="hidden sm:inline">{card.label}</span>
                 </div>
-                <div className="mt-1 text-[24px] leading-none font-bold tracking-tight text-[var(--ios-fg)] tabular-nums">
+                <div
+                  className={`mt-0.5 text-[18px] leading-none font-bold tracking-tight tabular-nums sm:mt-1 sm:text-[24px] ${card.numTone}`}
+                >
                   {loading ? '—' : card.value}
                 </div>
               </div>
-              <div className={`flex h-10 w-10 items-center justify-center rounded-2xl ${card.accent}`}>
+              <div
+                className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-2xl sm:flex ${card.accent}`}
+              >
                 <Icon className="h-5 w-5" />
               </div>
             </button>
@@ -580,9 +607,9 @@ export function ContainersPage({
       )}
 
       {/* Search + Segmented Filter + Sort Toolbar */}
-      <section className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        {/* iOS Segmented Control */}
-        <div className="inline-grid grid-cols-4 gap-1 rounded-xl bg-[var(--ios-fill)] p-1 sm:w-auto">
+      <section className="flex flex-col gap-2 sm:gap-3 md:flex-row md:items-center md:justify-between">
+        {/* iOS Segmented Control (hidden on mobile where the 4-col KPI bar already switches filters) */}
+        <div className="hidden grid-cols-4 gap-1 rounded-xl bg-[var(--ios-fill)] p-1 sm:inline-grid sm:w-auto">
           {(
             [
               { key: 'all', label: '全部' },
@@ -607,22 +634,22 @@ export function ContainersPage({
         </div>
 
         {/* Search & Sort */}
-        <div className="flex flex-1 items-center gap-2 md:max-w-lg md:justify-end">
+        <div className="flex flex-1 items-center gap-1.5 sm:gap-2 md:max-w-lg md:justify-end">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ios-fg-tertiary)]" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)] sm:left-3 sm:h-4 sm:w-4" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索容器名或镜像…"
-              className="w-full rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-2 pr-8 pl-9 text-[13px] text-[var(--ios-fg)] outline-none transition placeholder:text-[var(--ios-fg-tertiary)] focus:border-[var(--ios-accent)] focus:ring-2 focus:ring-[var(--ios-accent)]/20"
+              className="w-full rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-1.5 pr-7 pl-8 text-[12.5px] text-[var(--ios-fg)] outline-none transition placeholder:text-[var(--ios-fg-tertiary)] focus:border-[var(--ios-accent)] focus:ring-2 focus:ring-[var(--ios-accent)]/20 sm:py-2 sm:pr-8 sm:pl-9 sm:text-[13px]"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="清空搜索"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-0.5 text-[var(--ios-fg-tertiary)] hover:bg-[var(--ios-fill)] hover:text-[var(--ios-fg)]"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-0.5 text-[var(--ios-fg-tertiary)] hover:bg-[var(--ios-fill)] hover:text-[var(--ios-fg)] sm:right-2.5"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -630,12 +657,12 @@ export function ContainersPage({
           </div>
 
           <div className="relative shrink-0">
-            <ArrowUpDown className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)]" />
+            <ArrowUpDown className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)] sm:left-2.5" />
             <select
               aria-label="排序方式"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="appearance-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-2 pr-7 pl-8 text-[12px] font-medium text-[var(--ios-fg)] outline-none transition focus:border-[var(--ios-accent)]"
+              className="appearance-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-1.5 pr-5 pl-7 text-[12px] font-medium text-[var(--ios-fg)] outline-none transition focus:border-[var(--ios-accent)] sm:py-2 sm:pr-7 sm:pl-8"
             >
               <option value="update_first">有更新优先</option>
               <option value="name">名称 A-Z</option>
@@ -669,24 +696,39 @@ export function ContainersPage({
 
       {/* Loading Skeletons */}
       {loading && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="ios-card h-[214px] animate-pulse rounded-[20px] p-5"
-            >
-              <div className="flex items-center gap-3">
-                <div className="h-11 w-11 rounded-[14px] bg-[var(--ios-fill)]" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 w-2/5 rounded-md bg-[var(--ios-fill)]" />
-                  <div className="h-3 w-3/5 rounded-md bg-[var(--ios-fill)]" />
+        <>
+          <div className="ios-card divide-y divide-[var(--ios-separator)] overflow-hidden rounded-[18px] md:hidden">
+            {Array.from({ length: 7 }).map((_, idx) => (
+              <div key={idx} className="flex animate-pulse items-center gap-2.5 px-3 py-2.5">
+                <div className="h-9 w-9 shrink-0 rounded-[11px] bg-[var(--ios-fill)]" />
+                <div className="flex-1 space-y-1.5">
+                  <div className="h-3.5 w-2/5 rounded bg-[var(--ios-fill)]" />
+                  <div className="h-2.5 w-3/5 rounded bg-[var(--ios-fill)]" />
                 </div>
+                <div className="h-6 w-11 rounded-full bg-[var(--ios-fill)]" />
               </div>
-              <div className="mt-4 h-9 rounded-xl bg-[var(--ios-fill)]" />
-              <div className="mt-3 h-12 rounded-xl bg-[var(--ios-fill)]/70" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+
+          <div className="hidden grid-cols-1 gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="ios-card h-[214px] animate-pulse rounded-[20px] p-5"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-[14px] bg-[var(--ios-fill)]" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 w-2/5 rounded-md bg-[var(--ios-fill)]" />
+                    <div className="h-3 w-3/5 rounded-md bg-[var(--ios-fill)]" />
+                  </div>
+                </div>
+                <div className="mt-4 h-9 rounded-xl bg-[var(--ios-fill)]" />
+                <div className="mt-3 h-12 rounded-xl bg-[var(--ios-fill)]/70" />
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       {/* Empty Search/Filter Result */}
@@ -718,38 +760,74 @@ export function ContainersPage({
         </div>
       )}
 
-      {/* Container Cards Grid */}
+      {/* Container List: Mobile Compact iOS Inset Grouped List (< md) + Desktop Cards Grid (>= md) */}
       {!loading && visibleContainers.length > 0 && (
-        <section
-          aria-label="容器列表"
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
-        >
-          {visibleContainers.map((c) => (
-            <ContainerCard
-              key={c.id}
-              container={c}
-              iconUrls={resolveContainerIcons(c, icons)}
-              busyAction={busyMap[c.id] ?? null}
-              activeTask={taskByContainer[c.id]}
-              onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
-              onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
-              onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
-              onOpenUpdate={setUpdateTarget}
-              onOpenRename={setRenameTarget}
-              onOpenLogs={(item) => onOpenContainerLogs(item.name)}
-              onOpenIconUpload={setIconTarget}
-            />
-          ))}
-        </section>
+        <>
+          <section
+            aria-label="容器列表"
+            className="ios-card divide-y divide-[var(--ios-separator)] overflow-hidden rounded-[18px] md:hidden"
+          >
+            {visibleContainers.map((c) => (
+              <ContainerMobileRow
+                key={c.id}
+                container={c}
+                iconUrls={resolveContainerIcons(c, icons)}
+                busyAction={busyMap[c.id] ?? null}
+                activeTask={taskByContainer[c.id]}
+                onOpenSheet={(item) => setSheetTargetId(item.id)}
+                onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
+                onOpenUpdate={setUpdateTarget}
+              />
+            ))}
+          </section>
+
+          <section
+            aria-label="容器卡片列表"
+            className="hidden grid-cols-1 gap-4 md:grid md:grid-cols-2 xl:grid-cols-3"
+          >
+            {visibleContainers.map((c) => (
+              <ContainerCard
+                key={c.id}
+                container={c}
+                iconUrls={resolveContainerIcons(c, icons)}
+                busyAction={busyMap[c.id] ?? null}
+                activeTask={taskByContainer[c.id]}
+                onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
+                onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
+                onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
+                onOpenUpdate={setUpdateTarget}
+                onOpenRename={setRenameTarget}
+                onOpenLogs={(item) => onOpenContainerLogs(item.name)}
+                onOpenIconUpload={setIconTarget}
+              />
+            ))}
+          </section>
+        </>
       )}
 
       {/* Subtle Footer Timestamp */}
       {lastUpdated && !loading && (
-        <div className="pt-1 text-right text-[11px] text-[var(--ios-fg-tertiary)] tabular-nums">
+        <div className="pt-0.5 text-right text-[11px] text-[var(--ios-fg-tertiary)] tabular-nums">
           显示 {visibleContainers.length} / {containers.length} 个容器 · 上次刷新{' '}
           {lastUpdated.toLocaleTimeString('zh-CN', { hour12: false })}
         </div>
       )}
+
+      {/* Mobile iOS Action Sheet */}
+      <ContainerActionSheet
+        container={sheetTarget}
+        iconUrls={sheetTarget ? resolveContainerIcons(sheetTarget, icons) : []}
+        busyAction={sheetTarget ? busyMap[sheetTarget.id] ?? null : null}
+        activeTask={sheetTarget ? taskByContainer[sheetTarget.id] : undefined}
+        onClose={() => setSheetTargetId(null)}
+        onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
+        onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
+        onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
+        onOpenUpdate={setUpdateTarget}
+        onOpenRename={setRenameTarget}
+        onOpenLogs={(item) => onOpenContainerLogs(item.name)}
+        onOpenIconUpload={setIconTarget}
+      />
 
       {/* Modals */}
       <UpdateContainerModal

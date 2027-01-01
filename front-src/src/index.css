@@ -65,6 +65,41 @@
   -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 
+/* iOS Floating Frosted Glass Tab Bar */
+.ios-floating-tabbar {
+  background-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: saturate(200%) blur(28px);
+  -webkit-backdrop-filter: saturate(200%) blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow:
+    0 8px 30px rgba(0, 0, 0, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.dark .ios-floating-tabbar {
+  background-color: rgba(30, 30, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 12px 36px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* iOS Action Sheet Surface */
+.ios-sheet {
+  background-color: rgba(249, 249, 251, 0.92);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid var(--ios-border);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
+}
+
+.dark .ios-sheet {
+  background-color: rgba(28, 28, 30, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65);
+}
+
 /* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
