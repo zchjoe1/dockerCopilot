@@ -39,7 +39,7 @@ function AppContent() {
     seq: 0,
   }))
 
-  // Save and restore window scroll position per page
+  // Save and restore window scroll position per page (including browser back/forward)
   const scrollMapRef = useRef<Partial<Record<PageId, number>>>({})
   const prevPageRef = useRef<PageId>(page)
 
@@ -56,6 +56,14 @@ function AppContent() {
       })
     }
   }, [page])
+
+  useEffect(() => {
+    const onScroll = () => {
+      scrollMapRef.current[prevPageRef.current] = window.scrollY
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   // Sync URL ?container=... on browser back/forward
   useEffect(() => {
@@ -173,7 +181,7 @@ function AppContent() {
           className={page === 'images' ? 'dc-page-enter' : 'hidden'}
           aria-hidden={page !== 'images'}
         >
-          <ImagesPage />
+          <ImagesPage isActive={page === 'images'} />
         </div>
       )}
 
@@ -182,7 +190,7 @@ function AppContent() {
           className={page === 'backups' ? 'dc-page-enter' : 'hidden'}
           aria-hidden={page !== 'backups'}
         >
-          <BackupsPage />
+          <BackupsPage isActive={page === 'backups'} />
         </div>
       )}
 

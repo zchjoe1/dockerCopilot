@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpCircle, Check, ShieldAlert } from 'lucide-react'
 import type { ContainerInfo } from '@/api'
 import { Modal } from '@/components/Modal'
@@ -39,11 +39,25 @@ export function BatchUpdateModal({
 }: BatchUpdateModalProps) {
   const ordered = useMemo(() => sortForBatchUpdate(containers), [containers])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const wasOpenRef = useRef(false)
 
+  // 仅在弹窗刚打开时默认全选；后台 10s 轮询刷新时保留用户手动勾选状态
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setSelectedIds(new Set(ordered.map((c) => c.id)))
+    } else if (open) {
+      const validIds = new Set(ordered.map((c) => c.id))
+      setSelectedIds((prev) => {
+        let changed = false
+        const next = new Set<string>()
+        for (const id of prev) {
+          if (validIds.has(id)) next.add(id)
+          else changed = true
+        }
+        return changed ? next : prev
+      })
     }
+    wasOpenRef.current = open
   }, [open, ordered])
 
   const selectedContainers = useMemo(

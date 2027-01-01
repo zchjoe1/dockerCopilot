@@ -14,6 +14,7 @@ interface UploadIconModalProps {
 }
 
 const VALID_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._/:-]*$/
+const MAX_ICON_BYTES = 10 * 1024 * 1024
 
 export function UploadIconModal({
   container,
@@ -24,6 +25,7 @@ export function UploadIconModal({
 }: UploadIconModalProps) {
   const [imageName, setImageName] = useState('')
   const [file, setFile] = useState<File | null>(null)
+  const [fileError, setFileError] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -37,7 +39,9 @@ export function UploadIconModal({
       const { repo } = parseImageRef(candidate)
       setImageName(repo || container.name)
       setFile(null)
+      setFileError(null)
       setPreviewUrl(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }, [container])
 
@@ -49,9 +53,16 @@ export function UploadIconModal({
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0] ?? null
+    e.target.value = ''
+    if (!picked) return
+    if (picked.size > MAX_ICON_BYTES) {
+      setFileError('图片文件超过 10MB 限制，请选择更小的图片')
+      return
+    }
+    setFileError(null)
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setFile(picked)
-    setPreviewUrl(picked ? URL.createObjectURL(picked) : null)
+    setPreviewUrl(URL.createObjectURL(picked))
   }
 
   const trimmedKey = imageName.trim()
@@ -134,6 +145,9 @@ export function UploadIconModal({
             <p className="truncate text-[11px] text-[var(--ios-fg-tertiary)]">
               {file ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)` : '支持 PNG / JPG / WebP / GIF，最大 10MB'}
             </p>
+            {fileError && (
+              <p className="text-[11px] font-medium text-[var(--ios-red)]">{fileError}</p>
+            )}
           </div>
         </div>
 

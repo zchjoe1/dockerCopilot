@@ -85,9 +85,11 @@ export function ContainerCard({
           {onOpenIconUpload ? (
             <button
               type="button"
+              disabled={disabled}
               onClick={() => onOpenIconUpload(container)}
               title="点击自定义图标"
-              className="group relative shrink-0 rounded-[14px] transition active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--ios-accent)]/40"
+              aria-label={`自定义 ${container.name} 图标`}
+              className="group relative shrink-0 rounded-[14px] transition active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--ios-accent)]/40 disabled:opacity-60"
             >
               <ContainerAvatar name={container.name} iconUrls={iconUrls} size="md" />
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[14px] bg-black/45 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
@@ -271,15 +273,15 @@ export function ContainerCard({
       </div>
 
       {/* Bottom: Neatly Aligned Single-Row Action Bar */}
-      <div className="flex flex-nowrap items-center justify-between gap-1.5 border-t border-[var(--ios-border)] pt-3">
-        <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex flex-nowrap items-center justify-between gap-1 border-t border-[var(--ios-border)] pt-3 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {isRunning ? (
             <>
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => onRestart(container)}
-                className="group inline-flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] bg-[var(--ios-fill)] px-2.5 text-[12px] leading-none font-medium whitespace-nowrap text-[var(--ios-fg)] transition hover:bg-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-50 sm:px-3"
+                className="group inline-flex h-[36px] items-center justify-center gap-1 rounded-[11px] bg-[var(--ios-fill)] px-2.5 text-[12px] leading-none font-medium whitespace-nowrap text-[var(--ios-fg)] transition hover:bg-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-50 sm:h-[34px] sm:gap-1.5 sm:px-3"
               >
                 {busyAction === 'restart' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -292,7 +294,7 @@ export function ContainerCard({
                 type="button"
                 disabled={disabled}
                 onClick={() => onStop(container)}
-                className="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] bg-[var(--ios-red)]/12 px-2.5 text-[12px] leading-none font-medium whitespace-nowrap text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95 disabled:opacity-50 sm:px-3"
+                className="inline-flex h-[36px] items-center justify-center gap-1 rounded-[11px] bg-[var(--ios-red)]/12 px-2.5 text-[12px] leading-none font-medium whitespace-nowrap text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95 disabled:opacity-50 sm:h-[34px] sm:gap-1.5 sm:px-3"
               >
                 {busyAction === 'stop' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -307,7 +309,7 @@ export function ContainerCard({
               type="button"
               disabled={disabled}
               onClick={() => onStart(container)}
-              className="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] bg-[var(--ios-green)]/15 px-3.5 text-[12px] leading-none font-semibold whitespace-nowrap text-[var(--ios-green)] transition hover:bg-[var(--ios-green)]/25 active:scale-95 disabled:opacity-50"
+              className="inline-flex h-[36px] items-center justify-center gap-1.5 rounded-[11px] bg-[var(--ios-green)]/15 px-3.5 text-[12px] leading-none font-semibold whitespace-nowrap text-[var(--ios-green)] transition hover:bg-[var(--ios-green)]/25 active:scale-95 disabled:opacity-50 sm:h-[34px]"
             >
               {busyAction === 'start' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -319,14 +321,14 @@ export function ContainerCard({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             disabled={disabled}
             onClick={() => onOpenLogs(container)}
             title="查看容器日志"
             aria-label={`查看 ${container.name} 日志`}
-            className="inline-flex h-[34px] w-8 items-center justify-center rounded-[11px] bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] active:scale-95 disabled:opacity-50 sm:w-[34px]"
+            className="inline-flex h-[36px] w-[34px] items-center justify-center rounded-[11px] bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] active:scale-95 disabled:opacity-50 sm:h-[34px]"
           >
             <ScrollText className="h-3.5 w-3.5" />
           </button>
@@ -337,7 +339,7 @@ export function ContainerCard({
             onClick={() => onOpenRename(container)}
             title="重命名容器"
             aria-label={`重命名 ${container.name}`}
-            className="inline-flex h-[34px] w-8 items-center justify-center rounded-[11px] bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] active:scale-95 disabled:opacity-50 sm:w-[34px]"
+            className="inline-flex h-[36px] w-[34px] items-center justify-center rounded-[11px] bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] active:scale-95 disabled:opacity-50 sm:h-[34px]"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -346,7 +348,7 @@ export function ContainerCard({
             type="button"
             disabled={disabled}
             onClick={() => onOpenUpdate(container)}
-            className={`group inline-flex h-[34px] items-center justify-center gap-1.5 rounded-[11px] px-2.5 text-[12px] leading-none font-semibold whitespace-nowrap transition active:scale-95 disabled:opacity-50 sm:px-3 ${
+            className={`group inline-flex h-[36px] items-center justify-center gap-1 rounded-[11px] px-2.5 text-[12px] leading-none font-semibold whitespace-nowrap transition active:scale-95 disabled:opacity-50 sm:h-[34px] sm:gap-1.5 sm:px-3 ${
               container.haveUpdate
                 ? 'bg-[var(--ios-accent)] text-white shadow-sm hover:brightness-110'
                 : 'bg-[var(--ios-fill)] text-[var(--ios-fg)] hover:bg-[var(--ios-fill-strong)]'
