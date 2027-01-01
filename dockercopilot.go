@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -11,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -555,13 +560,119 @@ func imageTagHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// 静态资源内存缓存：embed.FS 只读、内容固定，按内容 sha256 生成 ETag。
+// 文件名不变但内容更新时 ETag 也会变，避免 immutable 长缓存导致部署后仍用旧 JS。
+type cachedStaticEntry struct {
+	etag   string
+	status int
+	header http.Header
+	raw    []byte
+	gz     []byte
+}
+
+var staticCache sync.Map // URL path -> *cachedStaticEntry
+
+type captureResponseWriter struct {
+	header http.Header
+	status int
+	buf    bytes.Buffer
+}
+
+func (c *captureResponseWriter) Header() http.Header { return c.header }
+func (c *captureResponseWriter) WriteHeader(code int) {
+	if c.status == 0 {
+		c.status = code
+	}
+}
+func (c *captureResponseWriter) Write(p []byte) (int, error) {
+	if c.status == 0 {
+		c.status = http.StatusOK
+	}
+	return c.buf.Write(p)
+}
+
+func copyHeader(dst, src http.Header) {
+	for k, vv := range src {
+		dst[k] = append([]string(nil), vv...)
+	}
+}
+
+func compressibleContentType(ct string) bool {
+	ct = strings.ToLower(strings.TrimSpace(strings.Split(ct, ";")[0]))
+	switch ct {
+	case "text/html", "text/css", "text/javascript", "application/javascript",
+		"application/json", "image/svg+xml", "text/plain", "application/manifest+json":
+		return true
+	}
+	return false
+}
+
+// cachedStatic 给静态资源补 ETag（304 条件请求）与 gzip 文本压缩。
+// 首次请求捕获响应并缓存；条件命中只回 304，二次打开几乎零传输。
+func cachedStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Path
+		v, ok := staticCache.Load(key)
+		if !ok {
+			cap := &captureResponseWriter{header: make(http.Header), status: http.StatusOK}
+			next.ServeHTTP(cap, r)
+			sum := sha256.Sum256(cap.buf.Bytes())
+			e := &cachedStaticEntry{
+				etag:   `"` + hex.EncodeToString(sum[:8]) + `"`,
+				status: cap.status,
+				header: cap.header.Clone(),
+				raw:    cap.buf.Bytes(),
+			}
+			if e.status == http.StatusOK && compressibleContentType(e.header.Get("Content-Type")) && e.header.Get("Content-Encoding") == "" {
+				var gzBuf bytes.Buffer
+				gz := gzip.NewWriter(&gzBuf)
+				_, _ = gz.Write(e.raw)
+				_ = gz.Close()
+				e.gz = gzBuf.Bytes()
+			}
+			if e.status == http.StatusOK {
+				staticCache.Store(key, e)
+			}
+			v = e
+		}
+		e := v.(*cachedStaticEntry)
+		if e.status != http.StatusOK {
+			copyHeader(w.Header(), e.header)
+			w.WriteHeader(e.status)
+			_, _ = w.Write(e.raw)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+		w.Header().Set("ETag", e.etag)
+		if r.Header.Get("If-None-Match") == e.etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		copyHeader(w.Header(), e.header)
+		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+		w.Header().Set("ETag", e.etag)
+		if len(e.gz) > 0 && strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Vary", "Accept-Encoding")
+			w.Header().Set("Content-Length", strconv.Itoa(len(e.gz)))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(e.gz)
+			return
+		}
+		w.Header().Del("Vary")
+		w.Header().Set("Content-Length", strconv.Itoa(len(e.raw)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(e.raw)
+	})
+}
+
 func RegisterHandlers(engine *rest.Server) {
 	frontFS, err := fs.Sub(embeddedFront, "front")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	frontFileServer := http.StripPrefix("/manager", http.FileServer(http.FS(frontFS)))
+	frontFileServer := cachedStatic(http.StripPrefix("/manager", http.FileServer(http.FS(frontFS))))
 
 	// 【本地新增 2026-11-02】首页注入「自动登录」：local 分支已去掉后端密码校验，
 	// 但前端仍会先弹登录框（它只看 localStorage 里有没有 docker_copilot_token）。
@@ -576,7 +687,7 @@ func RegisterHandlers(engine *rest.Server) {
 		snippet := "<script>\n(function(){\n  try{\n    var K=\"docker_copilot_token\";\n    if(localStorage.getItem(K)) return;\n    var fd=new FormData(); fd.append(\"secretKey\",\"\");\n    fetch(\"/api/auth\",{method:\"POST\",body:fd})\n      .then(function(r){return r.json();})\n      .then(function(d){var j=d&&d.data&&d.data.jwt; if(j){localStorage.setItem(K,j); location.reload();}})\n      .catch(function(){});\n  }catch(e){}\n})();\n</script>\n"
 		return []byte(strings.Replace(string(html), "</body>", snippet+"</body>", 1))
 	}
-	indexHandler := func(w http.ResponseWriter, r *http.Request) {
+	indexHandler := cachedStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := fs.ReadFile(frontFS, "index.html")
 		if err != nil {
 			frontFileServer.ServeHTTP(w, r)
@@ -584,9 +695,9 @@ func RegisterHandlers(engine *rest.Server) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(injectAutoLogin(b))
-	}
+	})).ServeHTTP
 
-	assetsHandler := http.FileServer(http.FS(frontFS))
+	assetsHandler := cachedStatic(http.FileServer(http.FS(frontFS)))
 
 	// Serve custom icons
 	iconFileServer := http.StripPrefix("/src/config/image/", http.FileServer(http.Dir("/data/config/image")))
