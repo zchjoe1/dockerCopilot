@@ -33,14 +33,14 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="dc-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className={`ios-card w-full ${size === 'lg' ? 'max-w-lg' : 'max-w-md'} overflow-hidden rounded-[22px] text-[var(--ios-fg)] shadow-2xl`}
+        className={`dc-modal-in ios-card w-full ${size === 'lg' ? 'max-w-lg' : 'max-w-md'} overflow-hidden rounded-[22px] text-[var(--ios-fg)] shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--ios-border)] px-5 py-4">

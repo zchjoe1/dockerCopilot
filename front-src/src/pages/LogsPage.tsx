@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ScrollText,
   RefreshCw,
@@ -17,6 +17,7 @@ import {
   Loader2,
   RotateCw,
   Terminal,
+  Palette,
 } from 'lucide-react'
 import {
   buildLogStreamUrl,
@@ -26,14 +27,20 @@ import {
 } from '@/api'
 import { useToast } from '@/contexts/ToastContext'
 import { translateContainerStatus } from '@/utils/format'
+import { hasAnsi, stripAnsi } from '@/utils/ansi'
+import { AnsiLine } from '@/components/AnsiLine'
 
 interface LogsPageProps {
   initialContainer?: string | null
+  requestSeq?: number
+  isActive?: boolean
   onSelectContainer?: (containerName: string) => void
 }
 
 interface LogEntry extends LogLineEvent {
   seq: number
+  plainLine: string
+  hasAnsi: boolean
   level: 'error' | 'warn' | 'normal'
 }
 
@@ -48,40 +55,6 @@ function detectLevel(line: string): LogEntry['level'] {
   if (ERROR_RE.test(line)) return 'error'
   if (WARN_RE.test(line)) return 'warn'
   return 'normal'
-}
-
-function renderHighlightedText(text: string, keyword: string): ReactNode {
-  const q = keyword.trim()
-  if (!q) return text
-
-  const lowerText = text.toLowerCase()
-  const lowerQ = q.toLowerCase()
-  const nodes: ReactNode[] = []
-  let cursor = 0
-  let matchIndex = lowerText.indexOf(lowerQ, cursor)
-  let partKey = 0
-
-  while (matchIndex !== -1) {
-    if (matchIndex > cursor) {
-      nodes.push(text.slice(cursor, matchIndex))
-    }
-    nodes.push(
-      <mark
-        key={partKey++}
-        className="rounded-[3px] bg-amber-400/35 px-0.5 text-amber-200"
-      >
-        {text.slice(matchIndex, matchIndex + q.length)}
-      </mark>,
-    )
-    cursor = matchIndex + q.length
-    matchIndex = lowerText.indexOf(lowerQ, cursor)
-  }
-
-  if (cursor < text.length) {
-    nodes.push(text.slice(cursor))
-  }
-
-  return nodes.length > 0 ? nodes : text
 }
 
 function pickDefaultContainer(
@@ -101,7 +74,12 @@ function pickDefaultContainer(
   return items[0]?.name || items[0]?.id || ''
 }
 
-export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps) {
+export function LogsPage({
+  initialContainer,
+  requestSeq = 0,
+  isActive = true,
+  onSelectContainer,
+}: LogsPageProps) {
   const toast = useToast()
 
   const [containers, setContainers] = useState<LogContainerItem[]>([])
@@ -115,6 +93,7 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
   const [autoScroll, setAutoScroll] = useState<boolean>(true)
   const [wrapLines, setWrapLines] = useState<boolean>(true)
   const [showTimestamps, setShowTimestamps] = useState<boolean>(true)
+  const [ansiEnabled, setAnsiEnabled] = useState<boolean>(true)
   const [errorsOnly, setErrorsOnly] = useState<boolean>(false)
   const [filterQuery, setFilterQuery] = useState<string>('')
 
@@ -131,6 +110,9 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
   const rafRef = useRef<number | null>(null)
   const seqRef = useRef<number>(1)
   const logBoxRef = useRef<HTMLDivElement | null>(null)
+  const savedScrollTopRef = useRef<number>(0)
+  const wasActiveRef = useRef<boolean>(isActive)
+  const lastHandledReqSeqRef = useRef<number>(requestSeq)
   const autoScrollRef = useRef<boolean>(autoScroll)
   const isAtBottomRef = useRef<boolean>(isAtBottom)
   const selectedRef = useRef<string>(selected)
@@ -184,10 +166,15 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
 
   const enqueueLine = useCallback(
     (payload: LogLineEvent) => {
+      const rawLine = payload.line || ''
+      const ansi = hasAnsi(rawLine)
+      const plainLine = ansi ? stripAnsi(rawLine) : rawLine
       const entry: LogEntry = {
         ...payload,
         seq: seqRef.current++,
-        level: detectLevel(payload.line || ''),
+        plainLine,
+        hasAnsi: ansi,
+        level: detectLevel(plainLine),
       }
       pendingQueueRef.current.push(entry)
       if (pendingQueueRef.current.length > MAX_LINES) {
@@ -246,14 +233,42 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
     void fetchContainers(false)
   }, [fetchContainers])
 
-  // Sync if user navigates to /manager/logs?container=... while mounted
+  // Sync if user explicitly navigates to /manager/logs?container=... while mounted
   useEffect(() => {
-    if (initialContainer && initialContainer !== selectedRef.current) {
+    if (requestSeq !== lastHandledReqSeqRef.current) {
+      lastHandledReqSeqRef.current = requestSeq
+      if (initialContainer && initialContainer !== selectedRef.current) {
+        setSelected(initialContainer)
+        setLines([])
+        setIsAtBottom(true)
+        savedScrollTopRef.current = 0
+        setStreamEpoch((n) => n + 1)
+      }
+    } else if (initialContainer && initialContainer !== selectedRef.current) {
       setSelected(initialContainer)
       setLines([])
+      setIsAtBottom(true)
+      savedScrollTopRef.current = 0
       setStreamEpoch((n) => n + 1)
     }
-  }, [initialContainer])
+  }, [initialContainer, requestSeq])
+
+  // Restore scroll position when returning to the kept-alive Logs tab
+  useEffect(() => {
+    const justBecameActive = isActive && !wasActiveRef.current
+    wasActiveRef.current = isActive
+    if (!justBecameActive) return
+
+    requestAnimationFrame(() => {
+      const el = logBoxRef.current
+      if (!el) return
+      if (autoScrollRef.current && isAtBottomRef.current) {
+        el.scrollTop = el.scrollHeight
+      } else {
+        el.scrollTop = savedScrollTopRef.current
+      }
+    })
+  }, [isActive])
 
   // Open SSE stream whenever target, tail, follow, or manual reconnect epoch changes
   useEffect(() => {
@@ -373,10 +388,10 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
 
   // Auto-scroll when new lines arrive and user hasn't scrolled away
   useEffect(() => {
-    if (autoScrollRef.current && isAtBottomRef.current) {
+    if (isActive && autoScrollRef.current && isAtBottomRef.current) {
       scrollToBottom(false)
     }
-  }, [lines, filterQuery, errorsOnly, scrollToBottom])
+  }, [isActive, lines, filterQuery, errorsOnly, scrollToBottom])
 
   const selectedMeta = useMemo(
     () => containers.find((c) => c.name === selected || c.id === selected) ?? null,
@@ -399,7 +414,7 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
       if (errorsOnly && item.level !== 'error') return false
       if (!q) return true
       return (
-        item.line.toLowerCase().includes(q) ||
+        item.plainLine.toLowerCase().includes(q) ||
         (item.time ? item.time.toLowerCase().includes(q) : false)
       )
     })
@@ -429,6 +444,7 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
   const handleScroll = () => {
     const el = logBoxRef.current
     if (!el) return
+    savedScrollTopRef.current = el.scrollTop
     const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 28
     if (nearBottom !== isAtBottomRef.current) {
       setIsAtBottom(nearBottom)
@@ -443,7 +459,9 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
 
   const formatExportText = () =>
     visibleLines
-      .map((item) => (showTimestamps && item.time ? `${item.time} ${item.line}` : item.line))
+      .map((item) =>
+        showTimestamps && item.time ? `${item.time} ${item.plainLine}` : item.plainLine,
+      )
       .join('\n')
 
   const handleCopy = async () => {
@@ -725,6 +743,20 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
 
               <button
                 type="button"
+                onClick={() => setAnsiEnabled((v) => !v)}
+                title="切换 ANSI 终端颜色渲染"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] font-medium transition active:scale-95 ${
+                  ansiEnabled
+                    ? 'bg-[var(--ios-accent)]/14 text-[var(--ios-accent)]'
+                    : 'bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] hover:text-[var(--ios-fg)]'
+                }`}
+              >
+                <Palette className="h-3.5 w-3.5" />
+                彩色
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowTimestamps((v) => !v)}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] font-medium transition active:scale-95 ${
                   showTimestamps
@@ -882,34 +914,46 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
                   )}
                 </div>
               ) : (
-                visibleLines.map((item, idx) => (
-                  <div
-                    key={item.seq}
-                    className={`flex items-start gap-2.5 px-3 py-[1px] transition-colors ${
-                      item.level === 'error'
-                        ? 'bg-red-500/10 text-red-300 hover:bg-red-500/18'
-                        : item.level === 'warn'
-                          ? 'bg-amber-500/6 text-amber-200 hover:bg-amber-500/12'
-                          : 'hover:bg-slate-400/10'
-                    }`}
-                  >
-                    <span className="w-9 shrink-0 text-right text-[11px] text-slate-600 tabular-nums select-none">
-                      {idx + 1}
-                    </span>
-                    {showTimestamps && item.time && (
-                      <span className="shrink-0 text-[11.5px] text-slate-500 tabular-nums select-none">
-                        {item.time}
-                      </span>
-                    )}
-                    <span
-                      className={`min-w-0 flex-1 ${
-                        wrapLines ? 'break-words whitespace-pre-wrap' : 'whitespace-pre'
-                      }`}
+                visibleLines.map((item, idx) => {
+                  const useAnsiColors = ansiEnabled && item.hasAnsi
+                  const rowToneClass =
+                    item.level === 'error'
+                      ? useAnsiColors
+                        ? 'bg-red-500/10 hover:bg-red-500/18'
+                        : 'bg-red-500/10 text-red-300 hover:bg-red-500/18'
+                      : item.level === 'warn'
+                        ? useAnsiColors
+                          ? 'bg-amber-500/6 hover:bg-amber-500/12'
+                          : 'bg-amber-500/6 text-amber-200 hover:bg-amber-500/12'
+                        : 'hover:bg-slate-400/10'
+                  return (
+                    <div
+                      key={item.seq}
+                      className={`flex items-start gap-2.5 px-3 py-[1px] transition-colors ${rowToneClass}`}
                     >
-                      {renderHighlightedText(item.line, filterQuery)}
-                    </span>
-                  </div>
-                ))
+                      <span className="w-9 shrink-0 text-right text-[11px] text-slate-600 tabular-nums select-none">
+                        {idx + 1}
+                      </span>
+                      {showTimestamps && item.time && (
+                        <span className="shrink-0 text-[11.5px] text-slate-500 tabular-nums select-none">
+                          {item.time}
+                        </span>
+                      )}
+                      <span
+                        className={`min-w-0 flex-1 ${
+                          wrapLines ? 'break-words whitespace-pre-wrap' : 'whitespace-pre'
+                        }`}
+                      >
+                        <AnsiLine
+                          text={item.line}
+                          plainText={item.plainLine}
+                          keyword={filterQuery}
+                          ansiEnabled={ansiEnabled}
+                        />
+                      </span>
+                    </div>
+                  )
+                })
               )}
             </div>
 
@@ -921,7 +965,7 @@ export function LogsPage({ initialContainer, onSelectContainer }: LogsPageProps)
                   setAutoScroll(true)
                   scrollToBottom(true)
                 }}
-                className="absolute right-4 bottom-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#1c2333]/90 px-3.5 py-1.5 text-[12px] font-medium text-slate-100 shadow-lg backdrop-blur-md transition hover:bg-[#273147] active:scale-95"
+                className="dc-fade-up absolute right-4 bottom-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#1c2333]/90 px-3.5 py-1.5 text-[12px] font-medium text-slate-100 shadow-lg backdrop-blur-md transition hover:bg-[#273147] active:scale-95"
               >
                 <ArrowDown className="h-3.5 w-3.5 text-[#0A84FF]" />
                 回到底部

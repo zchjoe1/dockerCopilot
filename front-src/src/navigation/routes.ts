@@ -99,7 +99,6 @@ export function useAppRouter() {
       window.history.pushState(null, '', nextUrl)
     }
     setState({ page, search })
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [])
 
   return {

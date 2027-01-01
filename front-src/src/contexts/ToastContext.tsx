@@ -56,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.map((item) => (
           <div
             key={item.id}
-            className="ios-chrome pointer-events-auto flex max-w-md items-center gap-2.5 rounded-full border border-[var(--ios-border)] px-4 py-2.5 text-sm font-medium text-[var(--ios-fg)] shadow-lg"
+            className="dc-toast-in ios-chrome pointer-events-auto flex max-w-md items-center gap-2.5 rounded-full border border-[var(--ios-border)] px-4 py-2.5 text-sm font-medium text-[var(--ios-fg)] shadow-lg"
           >
             {item.tone === 'success' && (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ios-green)]" />

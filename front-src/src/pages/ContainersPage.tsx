@@ -11,8 +11,16 @@ import {
   MemoryStick,
   AlertTriangle,
   CheckCircle2,
+  XCircle,
+  Clock,
+  MinusCircle,
   Loader2,
   ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  StopCircle,
+  RotateCw,
 } from 'lucide-react'
 import {
   getTaskProgress,
@@ -34,6 +42,10 @@ import { ContainerCard } from '@/components/containers/ContainerCard'
 import { UpdateContainerModal } from '@/components/containers/UpdateContainerModal'
 import { RenameContainerModal } from '@/components/containers/RenameContainerModal'
 import { UploadIconModal } from '@/components/containers/UploadIconModal'
+import {
+  BatchUpdateModal,
+  isSelfCopilotContainer,
+} from '@/components/containers/BatchUpdateModal'
 
 type FilterKey = 'all' | 'running' | 'stopped' | 'updatable'
 type SortKey = 'update_first' | 'name' | 'status' | 'cpu' | 'mem'
@@ -45,7 +57,29 @@ interface TrackedTask {
   progress: TaskProgress
 }
 
+type BatchItemStatus = 'pending' | 'updating' | 'success' | 'failed' | 'skipped'
+
+interface BatchUpdateItem {
+  containerId: string
+  containerName: string
+  imageNameAndTag: string
+  isSelf: boolean
+  status: BatchItemStatus
+  taskId?: string
+  percentage: number
+  message: string
+  detailMsg?: string
+}
+
+interface BatchUpdateState {
+  running: boolean
+  cancelling: boolean
+  expanded: boolean
+  items: BatchUpdateItem[]
+}
+
 interface ContainersPageProps {
+  isActive?: boolean
   onSummaryChange: (summary: {
     totalContainers: number
     runningContainers: number
@@ -73,7 +107,12 @@ function readCachedIcons(): Record<string, string> {
   }
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
 export function ContainersPage({
+  isActive = true,
   onSummaryChange,
   onOpenContainerLogs,
   requestedFilter,
@@ -102,11 +141,26 @@ export function ContainersPage({
   const [updateTarget, setUpdateTarget] = useState<ContainerInfo | null>(null)
   const [renameTarget, setRenameTarget] = useState<ContainerInfo | null>(null)
   const [iconTarget, setIconTarget] = useState<ContainerInfo | null>(null)
+  const [batchModalOpen, setBatchModalOpen] = useState(false)
   const [modalSubmitting, setModalSubmitting] = useState(false)
 
   const [tasks, setTasks] = useState<Record<string, TrackedTask>>({})
   const tasksRef = useRef(tasks)
   tasksRef.current = tasks
+
+  const [batch, setBatch] = useState<BatchUpdateState | null>(null)
+  const batchAbortRef = useRef(false)
+  const batchBannerRef = useRef<HTMLElement | null>(null)
+  const mountedRef = useRef(true)
+  const wasActiveRef = useRef(isActive)
+  const lastUpdatedRef = useRef<number>(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const fetchContainers = useCallback(
     async (silent = false) => {
@@ -115,7 +169,9 @@ export function ContainersPage({
         const list = await listContainers()
         setContainers(list)
         setError(null)
-        setLastUpdated(new Date())
+        const now = new Date()
+        setLastUpdated(now)
+        lastUpdatedRef.current = now.getTime()
       } catch (err) {
         const msg = err instanceof Error ? err.message : '读取容器列表失败'
         setError(msg)
@@ -142,16 +198,25 @@ export function ContainersPage({
       .catch(() => {})
   }, [fetchContainers])
 
-  // 10s background polling (pauses when tab is hidden)
+  // 10s background polling (pauses when tab is hidden or page is inactive)
   useEffect(() => {
-    if (!autoRefresh) return
+    if (!autoRefresh || !isActive) return
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void fetchContainers(true)
       }
     }, POLL_INTERVAL_MS)
     return () => window.clearInterval(timer)
-  }, [autoRefresh, fetchContainers])
+  }, [autoRefresh, fetchContainers, isActive])
+
+  // Silently refresh when returning to Containers tab if data is stale (>12s)
+  useEffect(() => {
+    const justBecameActive = isActive && !wasActiveRef.current
+    wasActiveRef.current = isActive
+    if (justBecameActive && Date.now() - lastUpdatedRef.current > 12_000) {
+      void fetchContainers(true)
+    }
+  }, [isActive, fetchContainers])
 
   // Summary metrics
   const stats = useMemo(() => {
@@ -293,6 +358,11 @@ export function ContainersPage({
     return sorted
   }, [containers, filter, query, sortBy])
 
+  const updatableContainers = useMemo(
+    () => containers.filter((c) => c.haveUpdate),
+    [containers],
+  )
+
   const taskByContainer = useMemo(() => {
     const map: Record<string, TaskProgress> = {}
     for (const t of Object.values(tasks)) {
@@ -300,8 +370,262 @@ export function ContainersPage({
         map[t.containerId] = t.progress
       }
     }
+    if (batch?.running) {
+      for (const item of batch.items) {
+        if (item.status === 'updating' || item.status === 'pending') {
+          map[item.containerId] = {
+            taskID: item.taskId || `batch-${item.containerId}`,
+            percentage: item.status === 'updating' ? item.percentage : 0,
+            message: item.status === 'updating' ? item.message : '排队等待批量更新…',
+            name: item.containerName,
+            detailMsg: item.detailMsg || `目标镜像：${item.imageNameAndTag}`,
+            isDone: false,
+          }
+        }
+      }
+    }
     return map
-  }, [tasks])
+  }, [tasks, batch])
+
+  const updateBatchItem = useCallback(
+    (index: number, patch: Partial<BatchUpdateItem>) => {
+      setBatch((prev) => {
+        if (!prev || !prev.items[index]) return prev
+        const nextItems = [...prev.items]
+        nextItems[index] = { ...nextItems[index], ...patch }
+        return { ...prev, items: nextItems }
+      })
+    },
+    [],
+  )
+
+  const runBatchQueue = useCallback(
+    async (queueItems: BatchUpdateItem[]) => {
+      if (queueItems.length === 0) return
+
+      batchAbortRef.current = false
+      setBatch({
+        running: true,
+        cancelling: false,
+        expanded: true,
+        items: queueItems,
+      })
+      toast.info(`已启动批量更新队列，共 ${queueItems.length} 个容器`)
+
+      let okCount = 0
+      let failCount = 0
+      let skippedCount = 0
+
+      for (let idx = 0; idx < queueItems.length; idx++) {
+        if (!mountedRef.current) return
+        const item = queueItems[idx]
+
+        if (batchAbortRef.current) {
+          skippedCount += queueItems.length - idx
+          setBatch((prev) => {
+            if (!prev) return prev
+            const nextItems = prev.items.map((it, i) =>
+              i >= idx && it.status === 'pending'
+                ? { ...it, status: 'skipped' as BatchItemStatus, message: '已中止跳过' }
+                : it,
+            )
+            return { ...prev, items: nextItems }
+          })
+          break
+        }
+
+        updateBatchItem(idx, {
+          status: 'updating',
+          percentage: 5,
+          message: '正在提交更新任务…',
+          detailMsg: `目标镜像：${item.imageNameAndTag}`,
+        })
+
+        try {
+          const res = await updateContainer(item.containerId, {
+            containerName: item.containerName,
+            imageNameAndTag: item.imageNameAndTag,
+          })
+          const taskId = res?.taskID
+          if (!taskId) {
+            okCount++
+            updateBatchItem(idx, {
+              status: 'success',
+              percentage: 100,
+              message: '已提交更新',
+            })
+            void fetchContainers(true)
+            continue
+          }
+
+          updateBatchItem(idx, {
+            taskId,
+            percentage: 8,
+            message: '正在拉取镜像并重建…',
+          })
+
+          let consecutiveErrors = 0
+          let lastPct = 8
+          let finished = false
+
+          while (!finished && mountedRef.current) {
+            await sleep(TASK_POLL_MS)
+            if (!mountedRef.current) return
+            try {
+              const prog = await getTaskProgress(taskId)
+              consecutiveErrors = 0
+              lastPct = Math.max(lastPct, prog.percentage || 0)
+
+              if (prog.isDone) {
+                finished = true
+                const failed = prog.message.includes('失败')
+                if (failed) {
+                  failCount++
+                  updateBatchItem(idx, {
+                    status: 'failed',
+                    percentage: prog.percentage || lastPct,
+                    message: prog.message || '更新失败',
+                    detailMsg: prog.detailMsg,
+                  })
+                } else {
+                  okCount++
+                  updateBatchItem(idx, {
+                    status: 'success',
+                    percentage: 100,
+                    message: prog.message || '更新完成',
+                    detailMsg: prog.detailMsg,
+                  })
+                }
+              } else {
+                updateBatchItem(idx, {
+                  percentage: Math.max(prog.percentage || 0, 5),
+                  message: prog.message || '更新中…',
+                  detailMsg: prog.detailMsg,
+                })
+              }
+            } catch (pollErr) {
+              consecutiveErrors++
+              if (item.isSelf && lastPct >= 25 && consecutiveErrors >= 3) {
+                finished = true
+                okCount++
+                updateBatchItem(idx, {
+                  status: 'success',
+                  percentage: 100,
+                  message: '自身服务已触发重建重启，请稍后刷新',
+                })
+                break
+              }
+              if (consecutiveErrors >= 8) {
+                finished = true
+                failCount++
+                updateBatchItem(idx, {
+                  status: 'failed',
+                  message: '轮询进度超时或连接中断',
+                  detailMsg: pollErr instanceof Error ? pollErr.message : undefined,
+                })
+              }
+            }
+          }
+
+          void fetchContainers(true)
+        } catch (err) {
+          failCount++
+          const msg = err instanceof Error ? err.message : '发起更新失败'
+          updateBatchItem(idx, {
+            status: 'failed',
+            message: msg,
+          })
+        }
+      }
+
+      if (!mountedRef.current) return
+      setBatch((prev) => (prev ? { ...prev, running: false, cancelling: false } : prev))
+      void fetchContainers(true)
+
+      if (skippedCount > 0) {
+        toast.info(
+          `批量更新已中止：成功 ${okCount} 个${failCount > 0 ? `，失败 ${failCount} 个` : ''}，跳过 ${skippedCount} 个`,
+        )
+      } else if (failCount === 0) {
+        toast.success(`批量更新全部完成，共成功 ${okCount} 个容器`)
+      } else if (okCount > 0) {
+        toast.error(`批量更新完成：成功 ${okCount} 个，失败 ${failCount} 个`)
+      } else {
+        toast.error(`批量更新失败（${failCount} 个容器未完成）`)
+      }
+    },
+    [fetchContainers, toast, updateBatchItem],
+  )
+
+  const handleStartBatch = (selected: ContainerInfo[]) => {
+    setBatchModalOpen(false)
+    const queueItems: BatchUpdateItem[] = selected.map((c) => ({
+      containerId: c.id,
+      containerName: c.name,
+      imageNameAndTag: c.createImage || c.usingImage || '',
+      isSelf: isSelfCopilotContainer(c),
+      status: 'pending',
+      percentage: 0,
+      message: '等待队列',
+    }))
+    void runBatchQueue(queueItems)
+  }
+
+  const handleCancelBatch = () => {
+    batchAbortRef.current = true
+    setBatch((prev) => (prev ? { ...prev, cancelling: true } : prev))
+    toast.info('已请求中止，当前容器完成后将停止后续更新')
+  }
+
+  const handleRetryFailedBatch = () => {
+    if (!batch || batch.running) return
+    const failedItems: BatchUpdateItem[] = batch.items
+      .filter((it) => it.status === 'failed' || it.status === 'skipped')
+      .map((it) => ({
+        ...it,
+        status: 'pending',
+        taskId: undefined,
+        percentage: 0,
+        message: '等待重试',
+        detailMsg: undefined,
+      }))
+    if (failedItems.length > 0) {
+      void runBatchQueue(failedItems)
+    }
+  }
+
+  const batchSummary = useMemo(() => {
+    if (!batch) return null
+    const total = batch.items.length
+    let done = 0
+    let success = 0
+    let failed = 0
+    let skipped = 0
+    let activeItem: BatchUpdateItem | null = null
+    let weightedProgress = 0
+
+    for (const item of batch.items) {
+      if (item.status === 'success') {
+        done++
+        success++
+        weightedProgress += 100
+      } else if (item.status === 'failed') {
+        done++
+        failed++
+        weightedProgress += 100
+      } else if (item.status === 'skipped') {
+        done++
+        skipped++
+        weightedProgress += 100
+      } else if (item.status === 'updating') {
+        activeItem = item
+        weightedProgress += Math.min(Math.max(item.percentage, 5), 99)
+      }
+    }
+
+    const overallPct = total > 0 ? Math.round(weightedProgress / total) : 0
+    return { total, done, success, failed, skipped, activeItem, overallPct }
+  }, [batch])
 
   const runAction = async (
     c: ContainerInfo,
@@ -435,6 +759,33 @@ export function ContainersPage({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {batch?.running && batchSummary ? (
+            <button
+              type="button"
+              onClick={() => {
+                setBatch((prev) => (prev ? { ...prev, expanded: true } : prev))
+                batchBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ios-accent)] px-2.5 py-1 text-[11.5px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 sm:px-3.5 sm:py-1.5 sm:text-[12.5px]"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span className="tabular-nums">
+                更新中 {batchSummary.done}/{batchSummary.total}
+              </span>
+            </button>
+          ) : updatableContainers.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setBatchModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ios-accent)] px-2.5 py-1 text-[11.5px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 sm:px-3.5 sm:py-1.5 sm:text-[12.5px]"
+              title={`一键批量更新全部 ${updatableContainers.length} 个可更新容器`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="sm:hidden">批量更新 ({updatableContainers.length})</span>
+              <span className="hidden sm:inline">批量更新全部 ({updatableContainers.length})</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={() => setAutoRefresh((v) => !v)}
@@ -546,6 +897,183 @@ export function ContainersPage({
         })}
       </section>
 
+      {/* Batch Update Queue Progress Banner */}
+      {batch && batchSummary && (
+        <section
+          ref={batchBannerRef}
+          aria-label="批量更新进度"
+          className="dc-fade-up ios-card overflow-hidden rounded-[20px] border-[var(--ios-accent)]/25"
+        >
+          <div className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {batch.running ? (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ios-accent)]/14 text-[var(--ios-accent)]">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  </div>
+                ) : batchSummary.failed > 0 ? (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ios-orange)]/15 text-[var(--ios-orange)]">
+                    <AlertTriangle className="h-4 w-4" />
+                  </div>
+                ) : (
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ios-green)]/14 text-[var(--ios-green)]">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </div>
+                )}
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-[var(--ios-fg)]">
+                    <span>
+                      {batch.running
+                        ? batch.cancelling
+                          ? '正在等待当前任务完成并中止…'
+                          : `批量更新进行中 (${Math.min(batchSummary.done + 1, batchSummary.total)}/${batchSummary.total})`
+                        : '批量更新已结束'}
+                    </span>
+                    <span className="font-mono text-[12px] text-[var(--ios-accent)] tabular-nums">
+                      {batchSummary.overallPct}%
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-[var(--ios-fg-tertiary)] tabular-nums">
+                    {batchSummary.activeItem ? (
+                      <span className="truncate text-[var(--ios-fg-secondary)]">
+                        当前：{batchSummary.activeItem.containerName} · {batchSummary.activeItem.message}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-[var(--ios-green)]">成功 {batchSummary.success}</span>
+                        {batchSummary.failed > 0 && (
+                          <span className="text-[var(--ios-red)]">失败 {batchSummary.failed}</span>
+                        )}
+                        {batchSummary.skipped > 0 && (
+                          <span>跳过 {batchSummary.skipped}</span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {batch.running ? (
+                  <button
+                    type="button"
+                    disabled={batch.cancelling}
+                    onClick={handleCancelBatch}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[var(--ios-red)]/12 px-2.5 py-1.5 text-[12px] font-medium text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95 disabled:opacity-50"
+                  >
+                    <StopCircle className="h-3.5 w-3.5" />
+                    {batch.cancelling ? '中止中…' : '停止后续'}
+                  </button>
+                ) : (
+                  <>
+                    {(batchSummary.failed > 0 || batchSummary.skipped > 0) && (
+                      <button
+                        type="button"
+                        onClick={handleRetryFailedBatch}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[var(--ios-accent)]/14 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ios-accent)] transition hover:bg-[var(--ios-accent)]/22 active:scale-95"
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                        重试未完成 ({batchSummary.failed + batchSummary.skipped})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setBatch(null)}
+                      className="rounded-xl bg-[var(--ios-fill)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] active:scale-95"
+                    >
+                      收起
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBatch((prev) => (prev ? { ...prev, expanded: !prev.expanded } : prev))
+                  }
+                  aria-label={batch.expanded ? '折叠队列详情' : '展开队列详情'}
+                  className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)]"
+                >
+                  {batch.expanded ? (
+                    <ChevronUp className="h-4 w-4" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Overall Progress Bar */}
+            <div className="h-2 overflow-hidden rounded-full bg-[var(--ios-fill)]">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  batch.running
+                    ? 'dc-progress-active bg-[var(--ios-accent)]'
+                    : batchSummary.failed > 0
+                      ? 'bg-[var(--ios-orange)]'
+                      : 'bg-[var(--ios-green)]'
+                }`}
+                style={{ width: `${Math.min(Math.max(batchSummary.overallPct, batch.running ? 4 : 0), 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Expandable Per-Container Queue List */}
+          {batch.expanded && (
+            <div className="max-h-56 divide-y divide-[var(--ios-separator)] overflow-y-auto border-t border-[var(--ios-border)] bg-[var(--ios-card-elevated)]/50">
+              {batch.items.map((item) => (
+                <div
+                  key={item.containerId}
+                  className="flex items-center justify-between gap-3 px-4 py-2 text-[12px]"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    {item.status === 'updating' ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--ios-accent)]" />
+                    ) : item.status === 'success' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--ios-green)]" />
+                    ) : item.status === 'failed' ? (
+                      <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--ios-red)]" />
+                    ) : item.status === 'skipped' ? (
+                      <MinusCircle className="h-3.5 w-3.5 shrink-0 text-[var(--ios-fg-tertiary)]" />
+                    ) : (
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--ios-fg-tertiary)]" />
+                    )}
+                    <span className="truncate font-semibold text-[var(--ios-fg)]">
+                      {item.containerName}
+                    </span>
+                    <span
+                      title={item.detailMsg || item.message}
+                      className={`truncate ${
+                        item.status === 'failed'
+                          ? 'text-[var(--ios-red)]'
+                          : item.status === 'updating'
+                            ? 'text-[var(--ios-accent)]'
+                            : 'text-[var(--ios-fg-tertiary)]'
+                      }`}
+                    >
+                      {item.message}
+                    </span>
+                  </div>
+
+                  <span className="shrink-0 font-mono text-[11px] text-[var(--ios-fg-tertiary)] tabular-nums">
+                    {item.status === 'updating'
+                      ? `${item.percentage}%`
+                      : item.status === 'success'
+                        ? '完成'
+                        : item.status === 'failed'
+                          ? '失败'
+                          : item.status === 'skipped'
+                            ? '已跳过'
+                            : '队列中'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Active / Recent Update Tasks Banner */}
       {taskList.length > 0 && (
         <section className="space-y-2.5" aria-label="更新任务进度">
@@ -555,7 +1083,7 @@ export function ContainersPage({
             return (
               <div
                 key={item.taskId}
-                className="ios-card flex flex-col gap-2 rounded-[18px] p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="dc-fade-up ios-card flex flex-col gap-2 rounded-[18px] p-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center gap-2 text-[13px] font-semibold">
@@ -582,7 +1110,7 @@ export function ContainersPage({
                           ? 'bg-[var(--ios-red)]'
                           : done
                             ? 'bg-[var(--ios-green)]'
-                            : 'bg-[var(--ios-accent)]'
+                            : 'dc-progress-active bg-[var(--ios-accent)]'
                       }`}
                       style={{ width: `${Math.min(Math.max(item.progress.percentage, 5), 100)}%` }}
                     />
@@ -815,6 +1343,14 @@ export function ContainersPage({
         submitting={modalSubmitting}
         onClose={() => !modalSubmitting && setIconTarget(null)}
         onSubmit={(imageName, file) => void handleSubmitIcon(imageName, file)}
+      />
+
+      <BatchUpdateModal
+        open={batchModalOpen}
+        containers={updatableContainers}
+        icons={icons}
+        onClose={() => setBatchModalOpen(false)}
+        onStartBatch={handleStartBatch}
       />
     </div>
   )

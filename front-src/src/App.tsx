@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ensureAuthToken, getLocalVersion } from '@/api'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { ToastProvider, useToast } from '@/contexts/ToastContext'
-import { useAppRouter } from '@/navigation/routes'
+import { useAppRouter, type PageId } from '@/navigation/routes'
 import { AppShell, type ShellSummary } from '@/components/AppShell'
 import { ContainersPage } from '@/pages/ContainersPage'
 import { ImagesPage } from '@/pages/ImagesPage'
@@ -20,6 +20,55 @@ function AppContent() {
     seq: number
   } | null>(null)
 
+  // Track visited pages for lazy-mount keep-alive (切页不丢状态)
+  const [visitedPages, setVisitedPages] = useState<Record<PageId, boolean>>(() => ({
+    containers: page === 'containers',
+    images: page === 'images',
+    backups: page === 'backups',
+    compose: page === 'compose',
+    logs: page === 'logs',
+    settings: page === 'settings',
+  }))
+
+  // Track explicit log navigation requests so switching back via nav tab preserves selection
+  const [logRequest, setLogRequest] = useState<{
+    container: string | null
+    seq: number
+  }>(() => ({
+    container: page === 'logs' ? new URLSearchParams(search).get('container') : null,
+    seq: 0,
+  }))
+
+  // Save and restore window scroll position per page
+  const scrollMapRef = useRef<Partial<Record<PageId, number>>>({})
+  const prevPageRef = useRef<PageId>(page)
+
+  useEffect(() => {
+    setVisitedPages((prev) => (prev[page] ? prev : { ...prev, [page]: true }))
+  }, [page])
+
+  useEffect(() => {
+    if (prevPageRef.current !== page) {
+      const targetY = scrollMapRef.current[page] ?? 0
+      prevPageRef.current = page
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior })
+      })
+    }
+  }, [page])
+
+  // Sync URL ?container=... on browser back/forward
+  useEffect(() => {
+    if (page === 'logs') {
+      const target = new URLSearchParams(search).get('container')
+      if (target) {
+        setLogRequest((prev) =>
+          prev.container === target ? prev : { container: target, seq: prev.seq + 1 },
+        )
+      }
+    }
+  }, [page, search])
+
   useEffect(() => {
     void ensureAuthToken()
     getLocalVersion()
@@ -30,6 +79,18 @@ function AppContent() {
       })
       .catch(() => {})
   }, [])
+
+  const handleNavigate = useCallback(
+    (next: PageId, params?: Record<string, string>) => {
+      if (next === page && !params) {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+      scrollMapRef.current[page] = window.scrollY
+      navigate(next, params)
+    },
+    [navigate, page],
+  )
 
   const handleContainerSummary = useCallback(
     (next: {
@@ -59,9 +120,10 @@ function AppContent() {
 
   const handleOpenLogs = useCallback(
     (containerName: string) => {
-      navigate('logs', { container: containerName })
+      setLogRequest((prev) => ({ container: containerName, seq: prev.seq + 1 }))
+      handleNavigate('logs', { container: containerName })
     },
-    [navigate],
+    [handleNavigate],
   )
 
   const handleLogContainerSelect = useCallback((containerName: string) => {
@@ -73,47 +135,91 @@ function AppContent() {
     }
   }, [])
 
-  const logTargetContainer = useMemo(
-    () => (page === 'logs' ? new URLSearchParams(search).get('container') : null),
-    [page, search],
-  )
-
   const handleShowUpdates = useCallback(() => {
     const updatable = summary.updatableContainers ?? 0
     if (updatable > 0) {
       if (page !== 'containers') {
-        navigate('containers')
+        handleNavigate('containers')
       }
       setFilterRequest((prev) => ({ filter: 'updatable', seq: (prev?.seq ?? 0) + 1 }))
     } else {
       toast.info('当前所有容器均为最新镜像')
     }
-  }, [navigate, page, summary.updatableContainers, toast])
+  }, [handleNavigate, page, summary.updatableContainers, toast])
 
   return (
     <AppShell
       currentPage={page}
-      onNavigate={(next) => navigate(next)}
+      onNavigate={(next) => handleNavigate(next)}
       onShowUpdates={handleShowUpdates}
       summary={summary}
     >
-      {page === 'containers' && (
-        <ContainersPage
-          onSummaryChange={handleContainerSummary}
-          onOpenContainerLogs={handleOpenLogs}
-          requestedFilter={filterRequest}
-        />
+      {visitedPages.containers && (
+        <div
+          className={page === 'containers' ? 'dc-page-enter' : 'hidden'}
+          aria-hidden={page !== 'containers'}
+        >
+          <ContainersPage
+            isActive={page === 'containers'}
+            onSummaryChange={handleContainerSummary}
+            onOpenContainerLogs={handleOpenLogs}
+            requestedFilter={filterRequest}
+          />
+        </div>
       )}
-      {page === 'images' && <ImagesPage />}
-      {page === 'backups' && <BackupsPage />}
-      {page === 'compose' && <ComposePage />}
-      {page === 'logs' && (
-        <LogsPage
-          initialContainer={logTargetContainer}
-          onSelectContainer={handleLogContainerSelect}
-        />
+
+      {visitedPages.images && (
+        <div
+          className={page === 'images' ? 'dc-page-enter' : 'hidden'}
+          aria-hidden={page !== 'images'}
+        >
+          <ImagesPage />
+        </div>
       )}
-      {page === 'settings' && <SettingsPage onVersionLoaded={handleVersionLoaded} />}
+
+      {visitedPages.backups && (
+        <div
+          className={page === 'backups' ? 'dc-page-enter' : 'hidden'}
+          aria-hidden={page !== 'backups'}
+        >
+          <BackupsPage />
+        </div>
+      )}
+
+      {visitedPages.compose && (
+        <div
+          className={page === 'compose' ? 'dc-page-enter' : 'hidden'}
+          aria-hidden={page !== 'compose'}
+        >
+          <ComposePage isActive={page === 'compose'} />
+        </div>
+      )}
+
+      {visitedPages.logs && (
+        <div
+          className={page === 'logs' ? 'dc-page-enter' : 'hidden'}
+          aria-hidden={page !== 'logs'}
+        >
+          <LogsPage
+            isActive={page === 'logs'}
+            initialContainer={logRequest.container}
+            requestSeq={logRequest.seq}
+            onSelectContainer={handleLogContainerSelect}
+          />
+        </div>
+      )}
+
+      {visitedPages.settings && (
+        <div
+          className={page === 'settings' ? 'dc-page-enter' : 'hidden'}
+          aria-hidden={page !== 'settings'}
+        >
+          <SettingsPage
+            isActive={page === 'settings'}
+            onVersionLoaded={handleVersionLoaded}
+          />
+        </div>
+      )}
     </AppShell>
   )
 }

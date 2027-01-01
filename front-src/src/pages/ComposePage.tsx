@@ -33,7 +33,9 @@ import {
 } from '@/api'
 import { useToast } from '@/contexts/ToastContext'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { AnsiLine } from '@/components/AnsiLine'
 import { formatBytes } from '@/utils/format'
+import { stripAnsi } from '@/utils/ansi'
 
 interface CommandResult {
   project: string
@@ -57,7 +59,11 @@ function basename(path: string): string {
   return parts[parts.length - 1] || path
 }
 
-export function ComposePage() {
+interface ComposePageProps {
+  isActive?: boolean
+}
+
+export function ComposePage({ isActive = true }: ComposePageProps) {
   const toast = useToast()
 
   const [meta, setMeta] = useState<ComposeListResponse | null>(null)
@@ -223,8 +229,9 @@ export function ComposePage() {
     [activeProject, handleSave, isDirty, runningAction, toast],
   )
 
-  // Ctrl+S / Cmd+S shortcut
+  // Ctrl+S / Cmd+S shortcut (only when Compose tab is active)
   useEffect(() => {
+    if (!isActive) return
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         if (activeProject && isDirty) {
@@ -235,7 +242,7 @@ export function ComposePage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeProject, handleSave, isDirty])
+  }, [activeProject, handleSave, isActive, isDirty])
 
   const handleEditorKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab') {
@@ -259,7 +266,7 @@ export function ComposePage() {
   const copyOutput = async () => {
     if (!cmdResult?.output) return
     try {
-      await navigator.clipboard.writeText(cmdResult.output)
+      await navigator.clipboard.writeText(stripAnsi(cmdResult.output))
       toast.success('已复制命令输出')
     } catch {
       toast.error('复制失败')
@@ -659,9 +666,11 @@ export function ComposePage() {
                 </div>
 
                 <pre className="max-h-[300px] overflow-auto bg-[#0d0e11] p-4 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-[#e5e7eb] sm:px-5">
-                  {runningAction
-                    ? `正在运行 docker-compose ${runningAction}（最长等待 5 分钟）…`
-                    : cmdResult?.output}
+                  {runningAction ? (
+                    `正在运行 docker-compose ${runningAction}（最长等待 5 分钟）…`
+                  ) : cmdResult?.output ? (
+                    <AnsiLine text={cmdResult.output} />
+                  ) : null}
                 </pre>
               </div>
             )}
