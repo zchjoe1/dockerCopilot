@@ -54,6 +54,10 @@ interface ContainersPageProps {
     updatableContainers: number
   }) => void
   onOpenContainerLogs: (containerName: string) => void
+  requestedFilter?: {
+    filter: FilterKey
+    seq: number
+  } | null
 }
 
 const POLL_INTERVAL_MS = 10_000
@@ -74,6 +78,7 @@ function readCachedIcons(): Record<string, string> {
 export function ContainersPage({
   onSummaryChange,
   onOpenContainerLogs,
+  requestedFilter,
 }: ContainersPageProps) {
   const toast = useToast()
 
@@ -88,6 +93,12 @@ export function ContainersPage({
   const [filter, setFilter] = useState<FilterKey>('all')
   const [query, setQuery] = useState('')
   const [sortBy, setSortBy] = useState<SortKey>('update_first')
+
+  useEffect(() => {
+    if (requestedFilter) {
+      setFilter(requestedFilter.filter)
+    }
+  }, [requestedFilter])
 
   const [busyMap, setBusyMap] = useState<Record<string, string>>({})
   const [sheetTargetId, setSheetTargetId] = useState<string | null>(null)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ensureAuthToken, getLocalVersion } from '@/api'
 import { ThemeProvider } from '@/contexts/ThemeContext'
-import { ToastProvider } from '@/contexts/ToastContext'
+import { ToastProvider, useToast } from '@/contexts/ToastContext'
 import { useAppRouter } from '@/navigation/routes'
 import { AppShell, type ShellSummary } from '@/components/AppShell'
 import { ContainersPage } from '@/pages/ContainersPage'
@@ -13,7 +13,12 @@ import { SettingsPage } from '@/pages/SettingsPage'
 
 function AppContent() {
   const { page, search, navigate } = useAppRouter()
+  const toast = useToast()
   const [summary, setSummary] = useState<ShellSummary>({})
+  const [filterRequest, setFilterRequest] = useState<{
+    filter: 'all' | 'running' | 'stopped' | 'updatable'
+    seq: number
+  } | null>(null)
 
   useEffect(() => {
     void ensureAuthToken()
@@ -73,12 +78,30 @@ function AppContent() {
     [page, search],
   )
 
+  const handleShowUpdates = useCallback(() => {
+    const updatable = summary.updatableContainers ?? 0
+    if (updatable > 0) {
+      if (page !== 'containers') {
+        navigate('containers')
+      }
+      setFilterRequest((prev) => ({ filter: 'updatable', seq: (prev?.seq ?? 0) + 1 }))
+    } else {
+      toast.info('当前所有容器均为最新镜像')
+    }
+  }, [navigate, page, summary.updatableContainers, toast])
+
   return (
-    <AppShell currentPage={page} onNavigate={(next) => navigate(next)} summary={summary}>
+    <AppShell
+      currentPage={page}
+      onNavigate={(next) => navigate(next)}
+      onShowUpdates={handleShowUpdates}
+      summary={summary}
+    >
       {page === 'containers' && (
         <ContainersPage
           onSummaryChange={handleContainerSummary}
           onOpenContainerLogs={handleOpenLogs}
+          requestedFilter={filterRequest}
         />
       )}
       {page === 'images' && <ImagesPage />}

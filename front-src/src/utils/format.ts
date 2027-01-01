@@ -103,12 +103,62 @@ export function formatApproxSizeMB(mb: number): string {
 
 export function formatBytesCompact(bytes: number | null | undefined): string {
   if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'
-  if (bytes === 0) return '0B'
-  const units = ['B', 'K', 'M', 'G', 'T']
+  if (bytes === 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
   const exp = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
   const val = bytes / Math.pow(1024, exp)
-  const num = val >= 100 || exp === 0 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(1)
-  return `${num.replace(/\.0$/, '')}${units[exp]}`
+  const num =
+    val >= 100 || exp === 0 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(1)
+  return `${num.replace(/\.0$/, '')} ${units[exp]}`
+}
+
+export function formatCpuCompact(cpu: number | null | undefined): string {
+  if (cpu == null || !Number.isFinite(cpu)) return '—'
+  if (cpu >= 10) return `${Math.round(cpu)}%`
+  if (cpu >= 0.05) return `${Number(cpu.toFixed(1))}%`
+  return '0%'
+}
+
+export function formatReadableRuntime(raw: string | null | undefined, status?: string): string {
+  const text = (raw || '').trim()
+  if (!text) return status?.toLowerCase() === 'running' ? '运行中' : '已停止'
+
+  const cleaned = text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim()
+
+  const parseDuration = (s: string): string | null => {
+    if (/less than a second/i.test(s)) return '<1秒'
+    if (/about a minute/i.test(s)) return '1分钟'
+    if (/about an hour/i.test(s)) return '1小时'
+    const m = /(\d+)\s*(second|minute|hour|day|week|month|year)s?/i.exec(s)
+    if (!m) return null
+    const n = m[1]
+    const unitMap: Record<string, string> = {
+      second: '秒',
+      minute: '分钟',
+      hour: '小时',
+      day: '天',
+      week: '周',
+      month: '个月',
+      year: '年',
+    }
+    return `${n}${unitMap[m[2].toLowerCase()] || m[2]}`
+  }
+
+  if (/^up\b/i.test(cleaned)) {
+    const dur = parseDuration(cleaned)
+    return dur ? `已运行 ${dur}` : `已运行 ${cleaned.replace(/^up\s+/i, '')}`
+  }
+
+  if (/^exited\b/i.test(cleaned)) {
+    const dur = parseDuration(cleaned)
+    return dur ? `${dur}前停止` : '已停止'
+  }
+
+  if (/^created\b/i.test(cleaned)) return '已创建'
+  if (/^restarting\b/i.test(cleaned)) return '重启中'
+  if (/^paused\b/i.test(cleaned)) return '已暂停'
+
+  return cleaned
 }
 
 export function formatCompactRuntime(raw: string | null | undefined, status?: string): string {
