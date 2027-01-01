@@ -32,3 +32,4 @@ __pycache__/
 # 但用户当前使用的界面来自一个**已无法从源码重建**的更新版本（前端作者 DongShu），
 # 所以这里把构建好的 front/ 直接入库，保证镜像可复现。
 /logs/
+front-src/node_modules/
