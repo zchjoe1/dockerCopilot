@@ -21,7 +21,7 @@ import { ContainerAvatar } from './ContainerAvatar'
 
 interface ContainerCardProps {
   container: ContainerInfo
-  iconUrl: string | null
+  iconUrls: string[]
   busyAction: string | null
   activeTask?: TaskProgress
   onStart: (c: ContainerInfo) => void
@@ -41,7 +41,7 @@ function getBarColor(pct: number): string {
 
 export function ContainerCard({
   container,
-  iconUrl,
+  iconUrls,
   busyAction,
   activeTask,
   onStart,
@@ -77,13 +77,13 @@ export function ContainerCard({
               title="点击自定义图标"
               className="group relative shrink-0 rounded-[14px] transition active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--ios-accent)]/40"
             >
-              <ContainerAvatar name={container.name} iconUrl={iconUrl} />
+              <ContainerAvatar name={container.name} iconUrls={iconUrls} />
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[14px] bg-black/45 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
                 换图
               </span>
             </button>
           ) : (
-            <ContainerAvatar name={container.name} iconUrl={iconUrl} />
+            <ContainerAvatar name={container.name} iconUrls={iconUrls} />
           )}
 
           <div className="min-w-0 flex-1">

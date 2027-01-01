@@ -28,7 +28,8 @@ import {
   type TaskProgress,
 } from '@/api'
 import { useToast } from '@/contexts/ToastContext'
-import { formatBytes, formatCpu, resolveContainerIcon } from '@/utils/format'
+import { formatBytes, formatCpu } from '@/utils/format'
+import { resolveContainerIcons } from '@/utils/containerIcons'
 import { ContainerCard } from '@/components/containers/ContainerCard'
 import { UpdateContainerModal } from '@/components/containers/UpdateContainerModal'
 import { RenameContainerModal } from '@/components/containers/RenameContainerModal'
@@ -55,6 +56,18 @@ interface ContainersPageProps {
 
 const POLL_INTERVAL_MS = 10_000
 const TASK_POLL_MS = 900
+const ICONS_CACHE_KEY = 'docker_copilot_image_logos'
+
+function readCachedIcons(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(ICONS_CACHE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
 
 export function ContainersPage({
   onSummaryChange,
@@ -63,7 +76,7 @@ export function ContainersPage({
   const toast = useToast()
 
   const [containers, setContainers] = useState<ContainerInfo[]>([])
-  const [icons, setIcons] = useState<Record<string, string>>({})
+  const [icons, setIcons] = useState<Record<string, string>>(readCachedIcons)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -107,7 +120,14 @@ export function ContainersPage({
   useEffect(() => {
     void fetchContainers(false)
     obtainIcons()
-      .then(setIcons)
+      .then((latest) => {
+        setIcons(latest)
+        try {
+          localStorage.setItem(ICONS_CACHE_KEY, JSON.stringify(latest))
+        } catch {
+          // ignore storage quota errors
+        }
+      })
       .catch(() => {})
   }, [fetchContainers])
 
@@ -351,6 +371,11 @@ export function ContainersPage({
       await uploadIcon(imageName, file)
       const latest = await obtainIcons()
       setIcons(latest)
+      try {
+        localStorage.setItem(ICONS_CACHE_KEY, JSON.stringify(latest))
+      } catch {
+        // ignore storage quota errors
+      }
       toast.success('图标已更新')
       setIconTarget(null)
     } catch (err) {
@@ -703,7 +728,7 @@ export function ContainersPage({
             <ContainerCard
               key={c.id}
               container={c}
-              iconUrl={resolveContainerIcon(c, icons)}
+              iconUrls={resolveContainerIcons(c, icons)}
               busyAction={busyMap[c.id] ?? null}
               activeTask={taskByContainer[c.id]}
               onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
@@ -743,7 +768,7 @@ export function ContainersPage({
 
       <UploadIconModal
         container={iconTarget}
-        currentIconUrl={iconTarget ? resolveContainerIcon(iconTarget, icons) : null}
+        currentIconUrls={iconTarget ? resolveContainerIcons(iconTarget, icons) : []}
         submitting={modalSubmitting}
         onClose={() => !modalSubmitting && setIconTarget(null)}
         onSubmit={(imageName, file) => void handleSubmitIcon(imageName, file)}
