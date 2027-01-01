@@ -377,7 +377,7 @@ export function BackupsPage() {
             const done = item.progress.isDone
             const failed = done && item.progress.message.includes('失败')
             return (
-              <div key={item.taskId} className="ios-card space-y-2.5 rounded-[18px] p-4">
+              <div key={item.taskId} className="dc-fade-up ios-card space-y-2.5 rounded-[18px] p-4">
                 <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
                   {!done ? (
                     <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--ios-accent)]" />
@@ -411,7 +411,7 @@ export function BackupsPage() {
                         ? 'bg-[var(--ios-red)]'
                         : done
                           ? 'bg-[var(--ios-green)]'
-                          : 'bg-[var(--ios-accent)]'
+                          : 'dc-progress-active bg-[var(--ios-accent)]'
                     }`}
                     style={{ width: `${Math.min(Math.max(item.progress.percentage, 5), 100)}%` }}
                   />

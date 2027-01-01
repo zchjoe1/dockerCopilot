@@ -40,6 +40,7 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { parseImageRef } from '@/utils/format'
 
 interface SettingsPageProps {
+  isActive?: boolean
   onVersionLoaded?: (version: string) => void
 }
 
@@ -79,7 +80,7 @@ function parseCsvList(raw: string): string[] {
   return out
 }
 
-export function SettingsPage({ onVersionLoaded }: SettingsPageProps) {
+export function SettingsPage({ isActive = true, onVersionLoaded }: SettingsPageProps) {
   const toast = useToast()
   const { mode, setMode } = useTheme()
 
@@ -237,8 +238,9 @@ export function SettingsPage({ onVersionLoaded }: SettingsPageProps) {
     toast.info('已还原为上次保存的设置')
   }
 
-  // Ctrl+S / Cmd+S shortcut
+  // Ctrl+S / Cmd+S shortcut (only when Settings tab is active)
   useEffect(() => {
+    if (!isActive) return
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         if (isDirty && !saving) {
@@ -249,7 +251,7 @@ export function SettingsPage({ onVersionLoaded }: SettingsPageProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleSave, isDirty, saving])
+  }, [handleSave, isActive, isDirty, saving])
 
   const handleCheckRemoteVersion = async () => {
     setCheckingRemote(true)

@@ -98,8 +98,10 @@ export function AppShell({
                 }`}
               >
                 <Icon
-                  className={`h-[18px] w-[18px] shrink-0 transition-transform ${
-                    active ? 'text-white' : 'text-[var(--ios-fg-tertiary)] group-hover:text-[var(--ios-fg)]'
+                  className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${
+                    active
+                      ? 'scale-105 text-white'
+                      : 'text-[var(--ios-fg-tertiary)] group-hover:scale-105 group-hover:text-[var(--ios-fg)]'
                   }`}
                 />
                 <span className="flex-1 truncate">{route.label}</span>
@@ -210,7 +212,7 @@ export function AppShell({
           >
             <Bell className="h-[17px] w-[17px]" />
             {updatable > 0 && (
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--ios-red)] ring-2 ring-[var(--ios-card)]" />
+              <span className="absolute top-1.5 right-1.5 h-2 w-2 animate-pulse rounded-full bg-[var(--ios-red)] ring-2 ring-[var(--ios-card)]" />
             )}
           </button>
         </div>
@@ -245,7 +247,12 @@ export function AppShell({
                 }`}
               >
                 <div className="relative flex items-center justify-center">
-                  <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.25 : 1.75} />
+                  <Icon
+                    className={`h-[19px] w-[19px] transition-transform duration-200 ${
+                      active ? 'scale-110' : 'scale-100'
+                    }`}
+                    strokeWidth={active ? 2.25 : 1.75}
+                  />
                   {route.id === 'containers' && updatable > 0 && (
                     <span className="absolute -top-1 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--ios-orange)] px-1 text-[9px] leading-none font-bold text-white tabular-nums shadow-xs">
                       {updatable > 99 ? '99+' : updatable}
