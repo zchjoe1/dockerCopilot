@@ -14,10 +14,26 @@
     <meta name="theme-color" content="#0ea5e9" />
     <title>Docker Copilot</title>
     <meta name="description" content="Docker容器管理平台" />
+    <!-- 【本地修改 2027-01-01】暗色模式防闪：在首帧绘制和样式表加载前同步恢复 dark 类与底色 -->
+    <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('docker_copilot_theme');
+        if (t === 'dark' || (t !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+    </script>
     <!-- 【本地修改 2026-10-07】界面在拿到 JWT 之前先隐藏，避免闪一下空壳。
          用 <html> 上的 class 而不是 #root 的内联样式：脚本在 <head> 里执行时
          <body> 还没解析出来，getElementById('root') 会是 null，样式改不上。 -->
-    <style>html.booting #root{visibility:hidden}</style>
+    <style>
+      html { background-color: #f9fafb; }
+      html.dark, html.dark body { background-color: #111827; color-scheme: dark; }
+      html.booting body { transition: none !important; }
+      html.booting #root { visibility: hidden; }
+    </style>
     <noscript><style>html.booting #root{visibility:visible}</style></noscript>
     <!-- 与 /api/auth 并行预取模块，避免串行等待 -->
     <link rel="modulepreload" crossorigin href="/assets/index-BUWPFL6N.js">
@@ -79,8 +95,8 @@
     sub: 'font-size:13px;color:var(--dc-sub);margin:0 0 14px;line-height:1.6',
     lab: 'display:block;font-size:13px;font-weight:600;color:var(--dc-lab);margin:14px 0 6px',
     inp: 'width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid var(--dc-inp-bd);border-radius:8px;font-size:13px;font-family:ui-monospace,Menlo,monospace;color:var(--dc-fg);background:var(--dc-inp)',
-    btn: 'padding:9px 18px;border:none;border-radius:8px;background:var(--dc-primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer',
-    btn2: 'padding:6px 12px;border:1px solid var(--dc-inp-bd);border-radius:6px;background:var(--dc-btn2-bg);color:var(--dc-btn2-fg);font-size:12px;cursor:pointer;margin-right:6px',
+    btn: 'padding:9px 18px;border-radius:8px;font-size:13px;font-weight:600',
+    btn2: 'padding:6px 12px;border-radius:6px;font-size:12px;margin-right:6px',
     kv: 'display:flex;gap:12px;font-size:12px;padding:6px 0;border-bottom:1px solid var(--dc-div)',
     k: 'width:110px;color:var(--dc-sub);flex:none',
     v: 'color:var(--dc-fg);font-family:ui-monospace,Menlo,monospace;word-break:break-all'
@@ -148,6 +164,8 @@
     [['每 2 分钟', '*/2 * * * *'], ['每 5 分钟', '*/5 * * * *'], ['每 15 分钟', '*/15 * * * *'],
      ['每 30 分钟', '*/30 * * * *'], ['每小时', '0 * * * *'], ['上游默认', '30 * * * *']].forEach(function (p) {
       var b = el('button', S.btn2, p[0]);
+      b.type = 'button';
+      b.className = 'dc-btn dc-btn-secondary';
       b.onclick = function () { cron.value = p[1]; };
       cronPresets.appendChild(b);
     });
@@ -167,6 +185,8 @@
     [['每天 4:30', '30 4 * * *'], ['每 6 小时', '30 */6 * * *'], ['每 12 小时', '30 */12 * * *'],
      ['每天两次', '30 4,16 * * *'], ['关闭慢档', 'off']].forEach(function (p) {
       var b = el('button', S.btn2, p[0]);
+      b.type = 'button';
+      b.className = 'dc-btn dc-btn-secondary';
       b.onclick = function () { cronOthers.value = p[1]; };
       othersPresets.appendChild(b);
     });
@@ -186,6 +206,8 @@
     // ── 保存 ────────────────────────────────────────────────────────
     var bar = el('div', 'display:flex;align-items:center;gap:12px;margin:20px 0');
     var save = el('button', S.btn, '保存设置');
+    save.type = 'button';
+    save.className = 'dc-btn dc-btn-primary';
     var msg = el('span', 'font-size:13px');
     bar.appendChild(save); bar.appendChild(msg);
     wrap.appendChild(c1); wrap.appendChild(c2); wrap.appendChild(bar);
@@ -204,7 +226,7 @@
       return r;
     }
     var wlNames = [], wlExpanded = false;
-    var wlBtn = 'padding:5px 10px;border:1px solid var(--dc-inp-bd);border-radius:6px;background:var(--dc-btn2-bg);color:var(--dc-btn2-fg);font-size:12px;cursor:pointer';
+    var wlBtn = 'padding:5px 10px;border-radius:6px;font-size:12px';
     function syncWhitelist() {
       var sel = {}, q = (filter.value || '').trim().toLowerCase(), shown = 0, matched = 0, more = 0;
       only.value.split(',').forEach(function (x) { x = x.trim(); if (x) sel[x] = 1; });
@@ -216,8 +238,9 @@
         if (shown >= limit) { more++; return; }
         shown++;
         var on = !!sel[n];
-        var b = el('button', wlBtn + (on ? ';background:var(--dc-primary);color:#fff;border-color:var(--dc-primary)' : ''), (on ? '✓ ' : '+ ') + n);
+        var b = el('button', wlBtn, (on ? '✓ ' : '+ ') + n);
         b.type = 'button';
+        b.className = on ? 'dc-btn dc-btn-primary' : 'dc-btn dc-btn-secondary';
         b.title = on ? '点击移出白名单' : '点击加入白名单';
         b.onclick = function () {
           var cur = only.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
@@ -229,13 +252,15 @@
         wlList.appendChild(b);
       });
       if (!q && !wlExpanded) {
-        var moreBtn = el('button', wlBtn + ';color:var(--dc-primary);border-color:var(--dc-primary)', '展开全部 ' + wlNames.length + ' 个');
+        var moreBtn = el('button', wlBtn, '展开全部 ' + wlNames.length + ' 个');
         moreBtn.type = 'button';
+        moreBtn.className = 'dc-btn dc-btn-outline';
         moreBtn.onclick = function () { wlExpanded = true; syncWhitelist(); };
         wlList.appendChild(moreBtn);
       } else if (wlExpanded && !q) {
         var lessBtn = el('button', wlBtn, '收起');
         lessBtn.type = 'button';
+        lessBtn.className = 'dc-btn dc-btn-secondary';
         lessBtn.onclick = function () { wlExpanded = false; syncWhitelist(); };
         wlList.appendChild(lessBtn);
       }
@@ -326,40 +351,93 @@
        但内联样式【可以引用 var()】，变量值随 .dark 切换，就等于跟着换肤了。
        应用切主题的方式：给 <html> 加/去 `dark` 类，偏好存 localStorage.docker_copilot_theme。 */
     :root {
-      --dc-primary:#0284c7;
+      --dc-primary:#0284c7; --dc-primary-hover:#0369a1;
       --dc-card:#ffffff; --dc-bd:#e5e7eb; --dc-fg:#111827; --dc-sub:#6b7280;
       --dc-faint:#9ca3af; --dc-lab:#374151; --dc-inp:#ffffff; --dc-inp-bd:#d1d5db;
-      --dc-code:#fafafa; --dc-btn2-bg:#ffffff; --dc-btn2-fg:#374151;
+      --dc-code:#fafafa; --dc-btn2-bg:#ffffff; --dc-btn2-fg:#374151; --dc-btn2-bd-hover:#9ca3af;
       --dc-hover:#f3f4f6; --dc-div:#f3f4f6;
-      --dc-out-bg:#0f172a; --dc-out-fg:#e2e8f0;
+      --dc-active-bg:#e0f2fe; --dc-active-fg:#0369a1; --dc-active-bd:#7dd3fc;
+      --dc-ring:rgba(2,132,199,.35);
+      --dc-out-bg:#0f172a; --dc-out-fg:#e2e8f0; --dc-out-faint:#94a3b8;
+      --dc-out-err:#f87171; --dc-out-hit-bg:rgba(250,204,21,.28); --dc-out-hit-fg:#fef08a;
       --dc-ok:#16a34a; --dc-err:#dc2626; --dc-warn:#b45309;
-      --dc-danger-fg:#b91c1c; --dc-danger-bd:#fca5a5;
+      --dc-danger-fg:#b91c1c; --dc-danger-bd:#fca5a5; --dc-danger-hover:#fef2f2;
       --dc-shadow:0 1px 2px rgba(0,0,0,.04);
     }
     .dark {
-      --dc-primary:#0ea5e9;
+      --dc-primary:#0ea5e9; --dc-primary-hover:#0284c7;
       --dc-card:#1f2937; --dc-bd:#374151; --dc-fg:#f3f4f6; --dc-sub:#9ca3af;
       --dc-faint:#6b7280; --dc-lab:#d1d5db; --dc-inp:#111827; --dc-inp-bd:#4b5563;
-      --dc-code:#0b1220; --dc-btn2-bg:#1f2937; --dc-btn2-fg:#d1d5db;
+      --dc-code:#0b1220; --dc-btn2-bg:#1f2937; --dc-btn2-fg:#d1d5db; --dc-btn2-bd-hover:#6b7280;
       --dc-hover:#374151; --dc-div:#374151;
-      --dc-out-bg:#020617; --dc-out-fg:#cbd5e1;
+      --dc-active-bg:rgba(14,165,233,.18); --dc-active-fg:#38bdf8; --dc-active-bd:rgba(56,189,248,.45);
+      --dc-ring:rgba(56,189,248,.45);
+      --dc-out-bg:#020617; --dc-out-fg:#cbd5e1; --dc-out-faint:#94a3b8;
+      --dc-out-err:#f87171; --dc-out-hit-bg:rgba(250,204,21,.3); --dc-out-hit-fg:#fef08a;
       --dc-ok:#4ade80; --dc-err:#f87171; --dc-warn:#fbbf24;
-      --dc-danger-fg:#fca5a5; --dc-danger-bd:#7f1d1d;
+      --dc-danger-fg:#fca5a5; --dc-danger-bd:#7f1d1d; --dc-danger-hover:rgba(127,29,29,.35);
       --dc-shadow:none;
     }
 
-    /* 【本地新增 2026-10-07】Compose 页面的响应式布局。
-       只放「随屏幕变化」的属性（宽度/最小宽度/高度/排列方向）；
-       颜色边框等仍走内联样式，改动最小。
-       注意：内联样式优先级高于样式表，媒体查询覆盖不了内联值，
-       所以这些属性必须从内联挪到这里。 */
+    /* 【本地新增 2027-01-01】注入页按钮交互态（悬停 / 按下 / 键盘焦点 / 禁用） */
+    .dc-btn {
+      cursor: pointer; user-select: none;
+      transition: background-color .15s ease, border-color .15s ease, color .15s ease,
+                  box-shadow .15s ease, transform .08s ease, opacity .15s ease;
+    }
+    .dc-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--dc-ring); }
+    .dc-btn:active:not(:disabled) { transform: translateY(1px); }
+    .dc-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .dc-btn-primary {
+      background: var(--dc-primary); color: #fff; border: 1px solid var(--dc-primary);
+    }
+    .dc-btn-primary:hover:not(:disabled) {
+      background: var(--dc-primary-hover); border-color: var(--dc-primary-hover);
+    }
+    .dc-btn-secondary {
+      background: var(--dc-btn2-bg); color: var(--dc-btn2-fg); border: 1px solid var(--dc-inp-bd);
+    }
+    .dc-btn-secondary:hover:not(:disabled) {
+      background: var(--dc-hover); border-color: var(--dc-btn2-bd-hover);
+    }
+    .dc-btn-outline {
+      background: var(--dc-btn2-bg); color: var(--dc-primary); border: 1px solid var(--dc-primary);
+    }
+    .dc-btn-outline:hover:not(:disabled) { background: var(--dc-active-bg); }
+    .dc-btn-danger {
+      background: var(--dc-btn2-bg); color: var(--dc-danger-fg); border: 1px solid var(--dc-danger-bd);
+    }
+    .dc-btn-danger:hover:not(:disabled) {
+      background: var(--dc-danger-hover); border-color: var(--dc-danger-fg);
+    }
+
+    /* 【本地新增 2026-10-07】Compose 页面的响应式布局与项目选中态。
+       注意：内联样式优先级高于样式表，媒体查询和交互伪类覆盖不了内联值，
+       所以这些属性放在这里。 */
     .dc-cmp-wrap  { padding: 4px 8px 24px; }
     .dc-cmp-grid  { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
     .dc-cmp-left  { width: 250px; flex: none; max-height: 72vh; overflow: auto; }
     .dc-cmp-right { flex: 1; min-width: 420px; }
     .dc-cmp-ta    { min-height: 360px; }
     .dc-cmp-list  { display: block; }
-    .dc-cmp-item  { display: block; width: 100%; }
+    .dc-cmp-item  {
+      display: block; width: 100%; padding: 9px 10px; border-radius: 8px;
+      cursor: pointer; font-size: 13px; color: var(--dc-fg); margin-bottom: 4px;
+      border: 1px solid transparent; background: transparent;
+      text-align: left; font-family: inherit;
+      transition: background-color .15s ease, border-color .15s ease, color .15s ease,
+                  box-shadow .15s ease, transform .08s ease;
+    }
+    .dc-cmp-item:hover { background: var(--dc-hover); }
+    .dc-cmp-item:active { transform: translateY(1px); }
+    .dc-cmp-item:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--dc-ring); }
+    .dc-cmp-item.is-active {
+      background: var(--dc-active-bg);
+      color: var(--dc-active-fg);
+      border-color: var(--dc-active-bd);
+      font-weight: 600;
+    }
+    .dc-cmp-item.is-active:hover { background: var(--dc-active-bg); }
 
     /* 手机：竖排；项目列表压成一条可横向滑动的标签栏；编辑器占满宽度 */
     @media (max-width: 768px) {
@@ -371,18 +449,20 @@
       .dc-cmp-list  { display: flex; flex-wrap: nowrap; overflow-x: auto;
                       gap: 8px; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
       .dc-cmp-item  { flex: none; width: auto; white-space: nowrap; margin-bottom: 0;
-                      border: 1px solid var(--dc-bd); }
+                      border-color: var(--dc-bd); }
+      .dc-cmp-item.is-active { border-color: var(--dc-active-bd); }
       .dc-cmp-note  { font-size: 11.5px; }
     }
 
-    /* 【本地新增 2027-01-01】容器日志页：响应式属性放这里，颜色仍走内联 var() */
+    /* 【本地新增 2027-01-01】容器日志页：日志区固定深色终端背景，高亮色用专用高对比变量 */
     .dc-log-wrap { padding: 4px 8px 24px; }
     .dc-log-box  { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
                    font-size:12.5px; line-height:1.55; }
     .dc-log-row  { white-space:pre-wrap; word-break:break-word; padding:1px 8px; }
     .dc-log-row:hover { background:rgba(148,163,184,.12); }
-    .dc-log-err  { color:var(--dc-err); }
-    .dc-log-hit  { background:rgba(234,179,8,.28); border-radius:2px; }
+    .dc-log-err  { color:var(--dc-out-err); background:rgba(248,113,113,.08); }
+    .dc-log-err:hover { background:rgba(248,113,113,.16); }
+    .dc-log-hit  { background:var(--dc-out-hit-bg); color:var(--dc-out-hit-fg); border-radius:2px; padding:0 2px; }
     @media (max-width: 768px) {
       .dc-log-wrap { padding: 4px 4px 96px; }   /* 底部让开固定导航栏 */
       .dc-log-bar > input[type=search] { order: 10; flex: 1 1 100%; min-width: 0; }
@@ -398,8 +478,8 @@
       var S = {
         box: 'background:var(--dc-card);border:1px solid var(--dc-bd);border-radius:12px;padding:18px;box-shadow:var(--dc-shadow)',
         h: 'font-size:15px;font-weight:600;color:var(--dc-fg);margin:0 0 10px',
-        btn: 'padding:8px 16px;border:none;border-radius:8px;background:var(--dc-primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer',
-        btn2: 'padding:8px 14px;border:1px solid var(--dc-inp-bd);border-radius:8px;background:var(--dc-btn2-bg);color:var(--dc-btn2-fg);font-size:13px;cursor:pointer',
+        btn: 'padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600',
+        btn2: 'padding:8px 14px;border-radius:8px;font-size:13px',
         inp: 'width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--dc-inp-bd);border-radius:8px;font-size:12.5px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--dc-fg);background:var(--dc-code);resize:vertical'
       };
       function el(tag, style, text) {
@@ -447,6 +527,8 @@
         list.className = 'dc-cmp-list';
         left.appendChild(list);
         var refresh = el('button', S.btn2 + ';margin-top:12px;width:100%', '刷新列表');
+        refresh.type = 'button';
+        refresh.className = 'dc-btn dc-btn-secondary';
         left.appendChild(refresh);
 
         // ── 右：编辑器 ──────────────────────────────────────────────
@@ -465,11 +547,14 @@
         var bar = el('div', 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px');
         right.appendChild(bar);
         var bSave = el('button', S.btn, '保存');
+        bSave.className = 'dc-btn dc-btn-primary';
         var bCheck = el('button', S.btn2, '语法校验');
         var bPull = el('button', S.btn2, '拉取镜像');
         var bUp = el('button', S.btn2, '一键生效');
-        var bDown = el('button', S.btn2 + ';color:var(--dc-danger-fg);border-color:var(--dc-danger-bd)', '停止并删除');
-        [bSave, bCheck, bPull, bUp, bDown].forEach(function (b) { b.disabled = true; bar.appendChild(b); });
+        [bCheck, bPull, bUp].forEach(function (b) { b.className = 'dc-btn dc-btn-secondary'; });
+        var bDown = el('button', S.btn2, '停止并删除');
+        bDown.className = 'dc-btn dc-btn-danger';
+        [bSave, bCheck, bPull, bUp, bDown].forEach(function (b) { b.type = 'button'; b.disabled = true; bar.appendChild(b); });
 
         var out = el('pre', 'margin:12px 0 0;padding:12px;background:var(--dc-out-bg);color:var(--dc-out-fg);border-radius:8px;font-size:12px;line-height:1.6;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-all;display:none');
         right.appendChild(out);
@@ -494,6 +579,16 @@
           return !dirty || window.confirm('当前项目有未保存的改动，确定要切换吗？');
         }
 
+        function syncActive() {
+          var items = list.querySelectorAll('.dc-cmp-item');
+          for (var i = 0; i < items.length; i++) {
+            var on = items[i].dataset.name === current;
+            items[i].classList.toggle('is-active', on);
+            if (on) items[i].setAttribute('aria-current', 'true');
+            else items[i].removeAttribute('aria-current');
+          }
+        }
+
         function open(name) {
           if (!confirmLeave()) return;
           setMsg('读取中…');
@@ -502,6 +597,7 @@
             .then(function (j) {
               if (j.code !== 200) { setMsg('✗ ' + j.msg, 'var(--dc-err)'); return; }
               current = name;
+              syncActive();
               ta.disabled = false;
               ta.value = j.data.content;
               path.textContent = j.data.project.configFile;
@@ -525,15 +621,15 @@
             return;
           }
           ps.forEach(function (p) {
-            var item = el('button', 'padding:9px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--dc-fg);margin-bottom:4px;border:1px solid transparent;background:transparent;text-align:left;font-family:inherit');
+            var item = el('button');
             item.type = 'button';
             item.className = 'dc-cmp-item';
+            item.dataset.name = p.name;
             item.textContent = p.name;
-            item.onmouseenter = function () { item.style.background = 'var(--dc-hover)'; };
-            item.onmouseleave = function () { item.style.background = ''; };
             item.onclick = function () { open(p.name); };
             list.appendChild(item);
           });
+          syncActive();
           setMsg('共 ' + ps.length + ' 个项目');
         }
 
@@ -626,7 +722,7 @@
         var bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px');
         bar.className = 'dc-log-bar';
         var ctrl = 'padding:6px 10px;border:1px solid var(--dc-inp-bd);border-radius:8px;font-size:12.5px;color:var(--dc-fg);background:var(--dc-inp)';
-        var btn = 'padding:6px 11px;border:1px solid var(--dc-inp-bd);border-radius:8px;font-size:12.5px;color:var(--dc-btn2-fg);background:var(--dc-btn2-bg);cursor:pointer';
+        var btn = 'padding:6px 11px;border-radius:8px;font-size:12.5px';
 
         var sel = el('select', ctrl);
         sel.id = 'dc-log-container';
@@ -653,8 +749,10 @@
         followLab.appendChild(document.createTextNode('实时跟随'));
         var bClear = el('button', btn, '清屏');
         bClear.type = 'button';
+        bClear.className = 'dc-btn dc-btn-secondary';
         var bCopy = el('button', btn, '复制');
         bCopy.type = 'button';
+        bCopy.className = 'dc-btn dc-btn-secondary';
         var status = el('span', 'font-size:12px;color:var(--dc-sub);white-space:nowrap', '加载中…');
         status.setAttribute('role', 'status');
 
@@ -695,7 +793,7 @@
           if (/error|exception|panic|fatal|失败|错误/i.test(item.line)) row.className = 'dc-log-row dc-log-err';
           else row.className = 'dc-log-row';
           if (item.time) {
-            var t = el('span', 'color:var(--dc-faint);margin-right:10px', item.time);
+            var t = el('span', 'color:var(--dc-out-faint);margin-right:10px', item.time);
             row.appendChild(t);
           }
           highlight(row, item.line, q());
