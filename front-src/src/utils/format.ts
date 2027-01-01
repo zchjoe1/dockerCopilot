@@ -100,3 +100,93 @@ export function formatApproxSizeMB(mb: number): string {
   if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`
   return `${Math.round(mb)} MB`
 }
+
+export function formatBytesCompact(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'
+  if (bytes === 0) return '0B'
+  const units = ['B', 'K', 'M', 'G', 'T']
+  const exp = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
+  const val = bytes / Math.pow(1024, exp)
+  const num = val >= 100 || exp === 0 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(1)
+  return `${num.replace(/\.0$/, '')}${units[exp]}`
+}
+
+export function formatCompactRuntime(raw: string | null | undefined, status?: string): string {
+  const text = (raw || '').trim()
+  if (!text) return status?.toLowerCase() === 'running' ? '运行中' : '—'
+
+  // Strip health suffix like " (healthy)" or " (unhealthy)"
+  const cleaned = text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim()
+
+  const parseDuration = (s: string): string | null => {
+    if (/less than a second/i.test(s)) return '<1秒'
+    if (/about a minute/i.test(s)) return '1分钟'
+    if (/about an hour/i.test(s)) return '1小时'
+    const m = /(\d+)\s*(second|minute|hour|day|week|month|year)s?/i.exec(s)
+    if (!m) return null
+    const n = m[1]
+    const unitMap: Record<string, string> = {
+      second: '秒',
+      minute: '分钟',
+      hour: '小时',
+      day: '天',
+      week: '周',
+      month: '个月',
+      year: '年',
+    }
+    return `${n}${unitMap[m[2].toLowerCase()] || m[2]}`
+  }
+
+  if (/^up\b/i.test(cleaned)) {
+    const dur = parseDuration(cleaned)
+    return dur || cleaned.replace(/^up\s+/i, '')
+  }
+
+  if (/^exited\b/i.test(cleaned)) {
+    const dur = parseDuration(cleaned)
+    return dur ? `${dur}前停` : '已停止'
+  }
+
+  if (/^created\b/i.test(cleaned)) return '已创建'
+  if (/^restarting\b/i.test(cleaned)) return '重启中'
+  if (/^paused\b/i.test(cleaned)) return '已暂停'
+
+  return cleaned
+}
+
+export function formatPortDisplay(port: string): string {
+  const clean = (port || '').trim()
+  if (!clean) return ''
+  // "8080:8080" -> "8080", "8080:80" -> "8080→80", "8080:80/udp" -> "8080→80/udp"
+  const [mapping, proto] = clean.split('/')
+  const [host, container] = mapping.split(':')
+  const suffix = proto && proto.toLowerCase() !== 'tcp' ? `/${proto.toLowerCase()}` : ''
+  if (host && container) {
+    return host === container ? `${host}${suffix}` : `${host}→${container}${suffix}`
+  }
+  return clean
+}
+
+export function summarizeContainerPorts(
+  ports?: string[] | null,
+  networkMode?: string | null,
+): { primary: string; extraCount: number; all: string[]; isHost: boolean } {
+  const list = Array.isArray(ports) ? ports.filter((p) => Boolean(p && p.trim())) : []
+  if (list.length > 0) {
+    const formatted = list.map(formatPortDisplay)
+    return {
+      primary: formatted[0],
+      extraCount: Math.max(0, formatted.length - 1),
+      all: formatted,
+      isHost: false,
+    }
+  }
+  const mode = (networkMode || '').trim().toLowerCase()
+  if (mode === 'host') {
+    return { primary: 'host', extraCount: 0, all: ['host 网络'], isHost: true }
+  }
+  if (mode && mode !== 'bridge' && mode !== 'default' && mode !== 'none') {
+    return { primary: mode, extraCount: 0, all: [mode], isHost: false }
+  }
+  return { primary: '无端口', extraCount: 0, all: [], isHost: false }
+}

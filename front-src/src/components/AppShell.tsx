@@ -152,7 +152,7 @@ export function AppShell({ currentPage, onNavigate, summary, children }: AppShel
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="ios-chrome sticky top-0 z-30 flex pt-[max(0.75rem,env(safe-area-inset-top))] items-center justify-between border-b border-[var(--ios-border)] px-4 py-3 lg:hidden">
+      <header className="ios-chrome sticky top-0 z-30 flex items-center justify-between border-b border-[var(--ios-border)] px-3.5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 lg:hidden">
         <div className="flex items-center gap-2.5">
           <img
             src="/logo.png"
@@ -163,7 +163,9 @@ export function AppShell({ currentPage, onNavigate, summary, children }: AppShel
             <div className="text-[15px] leading-tight font-semibold tracking-tight">
               {activeRoute.label}
             </div>
-            <div className="text-[11px] text-[var(--ios-fg-tertiary)]">Docker Copilot</div>
+            <div className="text-[11px] leading-tight text-[var(--ios-fg-tertiary)]">
+              Docker Copilot
+            </div>
           </div>
         </div>
 
@@ -181,18 +183,18 @@ export function AppShell({ currentPage, onNavigate, summary, children }: AppShel
       </header>
 
       {/* Main Content Area */}
-      <main className="min-h-screen pb-24 lg:pb-10 lg:pl-64">
-        <div className="mx-auto w-full max-w-[1380px] px-4 pt-5 sm:px-6 lg:px-8 lg:pt-7">
+      <main className="min-h-screen pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-10 lg:pl-64">
+        <div className="mx-auto w-full max-w-[1380px] px-3 pt-3 sm:px-6 sm:pt-5 lg:px-8 lg:pt-7">
           {children}
         </div>
       </main>
 
-      {/* Mobile Bottom iOS Tab Bar */}
-      <nav
-        aria-label="底部导航"
-        className="ios-chrome fixed inset-x-0 bottom-0 z-30 border-t border-[var(--ios-border)] px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden"
-      >
-        <div className="mx-auto grid max-w-lg grid-cols-6 gap-0.5">
+      {/* Mobile Bottom iOS Floating Frosted Glass 6-Tab Bar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
+        <nav
+          aria-label="底部导航"
+          className="ios-floating-tabbar pointer-events-auto mx-auto grid max-w-[440px] grid-cols-6 gap-0.5 rounded-[28px] p-1.5"
+        >
           {ROUTES.map((route) => {
             const Icon = NAV_ICONS[route.id]
             const active = route.id === currentPage
@@ -200,25 +202,30 @@ export function AppShell({ currentPage, onNavigate, summary, children }: AppShel
               <button
                 key={route.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onNavigate(route.id)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition active:scale-95 ${
-                  active ? 'text-[var(--ios-accent)]' : 'text-[var(--ios-fg-tertiary)]'
+                className={`relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[22px] px-0.5 py-1.5 transition-all duration-200 active:scale-95 ${
+                  active
+                    ? 'bg-[var(--ios-accent)]/14 text-[var(--ios-accent)] dark:bg-[var(--ios-accent)]/22'
+                    : 'text-[var(--ios-fg-secondary)] hover:text-[var(--ios-fg)]'
                 }`}
               >
-                <div className="relative">
-                  <Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.25 : 1.8} />
+                <div className="relative flex items-center justify-center">
+                  <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.25 : 1.75} />
                   {route.id === 'containers' && updatable > 0 && (
-                    <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ios-orange)] px-1 text-[9px] font-bold text-white tabular-nums">
-                      {updatable}
+                    <span className="absolute -top-1 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[var(--ios-orange)] px-1 text-[9px] leading-none font-bold text-white tabular-nums shadow-xs">
+                      {updatable > 99 ? '99+' : updatable}
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] leading-tight font-medium">{route.shortLabel}</span>
+                <span className="max-w-full truncate text-[10px] leading-none font-medium tracking-tight">
+                  {route.shortLabel}
+                </span>
               </button>
             )
           })}
-        </div>
-      </nav>
+        </nav>
+      </div>
     </div>
   )
 }

@@ -9,7 +9,7 @@ import {
 interface ContainerAvatarProps {
   name: string
   iconUrls: string[]
-  size?: 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg'
 }
 
 export function ContainerAvatar({
@@ -47,7 +47,16 @@ export function ContainerAvatar({
   const sizeClass =
     size === 'lg'
       ? 'h-16 w-16 rounded-[18px] text-[18px]'
-      : 'h-11 w-11 rounded-[14px] text-[14px]'
+      : size === 'sm'
+        ? 'h-9 w-9 rounded-[11px] text-[12px]'
+        : 'h-11 w-11 rounded-[14px] text-[14px]'
+
+  const innerFrameClass =
+    size === 'lg'
+      ? 'rounded-[18px] p-1.5'
+      : size === 'sm'
+        ? 'rounded-[11px] p-1'
+        : 'rounded-[14px] p-1.5'
 
   const isVisible =
     Boolean(currentUrl) && (loadedUrl === currentUrl || isLocalIconUrl(currentUrl!))
@@ -67,9 +76,9 @@ export function ContainerAvatar({
       {/* Real icon surface */}
       {currentUrl && (
         <div
-          className={`absolute inset-0 flex items-center justify-center border border-[var(--ios-border)] bg-[var(--ios-card-elevated)] p-1.5 shadow-sm transition-opacity duration-150 ${
-            size === 'lg' ? 'rounded-[18px]' : 'rounded-[14px]'
-          } ${isVisible ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 flex items-center justify-center border border-[var(--ios-border)] bg-[var(--ios-card-elevated)] shadow-sm transition-opacity duration-150 ${innerFrameClass} ${
+            isVisible ? 'opacity-100' : 'opacity-0'
+          }`}
         >
           <img
             ref={imgRef}
