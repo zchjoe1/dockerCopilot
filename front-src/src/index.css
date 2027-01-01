@@ -43,7 +43,6 @@
 
   html,
   body {
-    padding-top: env(safe-area-inset-top);
     background-color: var(--ios-bg);
     color: var(--ios-fg);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
