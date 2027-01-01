@@ -18,27 +18,29 @@
     --ios-green: #34c759;
     --ios-orange: #ff9500;
     --ios-red: #ff3b30;
-    --ios-chrome: rgba(255, 255, 255, 0.78);
+    --ios-purple: #7c3aed;
+    --ios-chrome: rgba(242, 242, 247, 0.82);
     --ios-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.03);
   }
 
   .dark {
-    --ios-bg: #000000;
-    --ios-card: #1c1c1e;
-    --ios-card-elevated: #2c2c2e;
-    --ios-fill: rgba(120, 120, 128, 0.24);
-    --ios-fill-strong: rgba(120, 120, 128, 0.36);
-    --ios-separator: rgba(84, 84, 88, 0.45);
+    --ios-bg: #0b0c10;
+    --ios-card: #16181e;
+    --ios-card-elevated: #22252e;
+    --ios-fill: rgba(120, 128, 144, 0.18);
+    --ios-fill-strong: rgba(130, 140, 160, 0.3);
+    --ios-separator: rgba(255, 255, 255, 0.08);
     --ios-border: rgba(255, 255, 255, 0.08);
-    --ios-fg: #f5f5f7;
-    --ios-fg-secondary: #aeaeb2;
-    --ios-fg-tertiary: #8e8e93;
+    --ios-fg: #f5f7fa;
+    --ios-fg-secondary: #a1a8b8;
+    --ios-fg-tertiary: #7c8496;
     --ios-accent: #0a84ff;
     --ios-green: #30d158;
     --ios-orange: #ff9f0a;
     --ios-red: #ff453a;
-    --ios-chrome: rgba(28, 28, 30, 0.78);
-    --ios-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
+    --ios-purple: #8b5cf6;
+    --ios-chrome: rgba(14, 16, 22, 0.82);
+    --ios-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.38);
   }
 
   html,
@@ -67,22 +69,28 @@
 
 /* iOS Floating Frosted Glass Tab Bar */
 .ios-floating-tabbar {
-  background-color: rgba(255, 255, 255, 0.72);
-  backdrop-filter: saturate(200%) blur(28px);
-  -webkit-backdrop-filter: saturate(200%) blur(28px);
-  border: 1px solid rgba(255, 255, 255, 0.68);
+  background-color: rgba(255, 255, 255, 0.76);
+  backdrop-filter: saturate(210%) blur(30px);
+  -webkit-backdrop-filter: saturate(210%) blur(30px);
+  border: 1px solid rgba(255, 255, 255, 0.75);
   box-shadow:
-    0 8px 30px rgba(0, 0, 0, 0.12),
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    0 10px 32px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .dark .ios-floating-tabbar {
-  background-color: rgba(30, 30, 34, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(
+    180deg,
+    rgba(36, 40, 50, 0.76) 0%,
+    rgba(22, 25, 32, 0.84) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    0 12px 36px rgba(0, 0, 0, 0.58),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    0 14px 38px rgba(0, 0, 0, 0.62),
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
 
 /* iOS Action Sheet Surface */
