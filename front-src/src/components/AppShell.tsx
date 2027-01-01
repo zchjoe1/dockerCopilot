@@ -152,7 +152,7 @@ export function AppShell({ currentPage, onNavigate, summary, children }: AppShel
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="ios-chrome sticky top-0 z-30 flex items-center justify-between border-b border-[var(--ios-border)] px-4 py-3 lg:hidden">
+      <header className="ios-chrome sticky top-0 z-30 flex pt-[max(0.75rem,env(safe-area-inset-top))] items-center justify-between border-b border-[var(--ios-border)] px-4 py-3 lg:hidden">
         <div className="flex items-center gap-2.5">
           <img
             src="/logo.png"
