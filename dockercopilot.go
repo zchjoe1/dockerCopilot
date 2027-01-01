@@ -24,6 +24,7 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
+	"github.com/zeromicro/go-zero/rest/router"
 	"github.com/zeromicro/x/errors"
 	xhttp "github.com/zeromicro/x/http"
 )
@@ -37,6 +38,42 @@ type UnauthorizedResponse struct {
 	Code int                    `json:"code"`
 	Msg  string                 `json:"msg"`
 	Data map[string]interface{} `json:"data"`
+}
+
+// originGuardRouter 取代原来的 rest.WithCors("*")：
+// 只允许同源页面（http(s)://<Host>）与 DC_ALLOWED_ORIGINS 里显式列出的来源跨域访问。
+// 不带 Origin 的本地脚本/curl 不受影响；外部网页带陌生 Origin 时直接 403，
+// 堵住「任意网页在用户浏览器里调本机 12712 接口」的跨站攻击面。
+type originGuardRouter struct {
+	httpx.Router
+}
+
+func (r *originGuardRouter) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	origin := req.Header.Get("Origin")
+	if origin != "" {
+		allowed := origin == "http://"+req.Host || origin == "https://"+req.Host
+		if !allowed {
+			for _, item := range strings.Split(os.Getenv("DC_ALLOWED_ORIGINS"), ",") {
+				if o := strings.TrimSpace(item); o != "" && o == origin {
+					allowed = true
+					break
+				}
+			}
+		}
+		w.Header().Set("Vary", "Origin")
+		if !allowed {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	}
+	if req.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	r.Router.ServeHTTP(w, req)
 }
 
 func main() {
@@ -56,15 +93,17 @@ func main() {
 		logx.Errorf("请确认secretKey设置正确，要求非纯数字且大于八位")
 		os.Exit(1)
 	}
-	server := rest.MustNewServer(c.RestConf, rest.WithCors("*"), rest.WithUnauthorizedCallback(
-		func(w http.ResponseWriter, r *http.Request, err error) {
-			response := UnauthorizedResponse{
-				Code: http.StatusUnauthorized, // 401
-				Msg:  "未授权",
-				Data: map[string]interface{}{},
-			}
-			httpx.WriteJson(w, http.StatusUnauthorized, response)
-		}))
+	server := rest.MustNewServer(c.RestConf,
+		rest.WithRouter(&originGuardRouter{Router: router.NewRouter()}),
+		rest.WithUnauthorizedCallback(
+			func(w http.ResponseWriter, r *http.Request, err error) {
+				response := UnauthorizedResponse{
+					Code: http.StatusUnauthorized, // 401
+					Msg:  "未授权",
+					Data: map[string]interface{}{},
+				}
+				httpx.WriteJson(w, http.StatusUnauthorized, response)
+			}))
 	defer server.Stop()
 	ctx := svc.NewServiceContext(c)
 
@@ -187,10 +226,23 @@ func effectiveOnly() string {
 	return strings.TrimSpace(os.Getenv("CHECK_ONLY"))
 }
 
-// applyCron 用当前生效的周期重挂定时任务（先摘旧的再挂新的）。
+// applyCron 用当前生效的周期重挂定时任务。
 // 启动时与 PUT /api/settings 之后都会调用，所以改周期不需要重启容器。
+//
+// 先校验快档与慢档两个表达式，全部合法后才摘旧任务；否则一次非法配置
+// 会把快档任务摘掉却挂不上新任务，导致所有镜像更新检查静默停摆。
 func applyCron() error {
 	expr := effectiveCron()
+	othersExpr := effectiveOthersCron() // 空串 = 关闭慢档
+	if _, err := cron.ParseStandard(expr); err != nil {
+		return fmt.Errorf("cron 表达式 %q 无效（需要 5 段：分 时 日 月 周）: %w", expr, err)
+	}
+	if othersExpr != "" {
+		if _, err := cron.ParseStandard(othersExpr); err != nil {
+			return fmt.Errorf("慢档 cron 表达式 %q 无效（需要 5 段：分 时 日 月 周）: %w", othersExpr, err)
+		}
+	}
+
 	cronMu.Lock()
 	defer cronMu.Unlock()
 	if cronInst == nil {
@@ -200,18 +252,24 @@ func applyCron() error {
 		cronInst.Remove(cronEntry)
 		cronEntry = 0
 	}
+	// 慢档从「开启」改成「关闭」时，旧 entry 也必须摘掉，否则仍在后台跑。
+	if cronEntryOthers != 0 {
+		cronInst.Remove(cronEntryOthers)
+		cronEntryOthers = 0
+	}
 	id, err := cronInst.AddFunc(expr, checkAll)
 	if err != nil {
-		return fmt.Errorf("cron 表达式 %q 无效（需要 5 段：分 时 日 月 周）: %w", expr, err)
+		return fmt.Errorf("cron 表达式 %q 挂载失败: %w", expr, err)
 	}
 	cronEntry = id
 
-	// 慢档：不在优先名单里的其余镜像（2026-10-07 新增）。空串 = 关闭。
-	othersExpr := effectiveOthersCron()
 	if othersExpr != "" {
 		id2, err2 := cronInst.AddFunc(othersExpr, checkOthers)
 		if err2 != nil {
-			return fmt.Errorf("慢档 cron 表达式 %q 无效（需要 5 段：分 时 日 月 周）: %w", othersExpr, err2)
+			// 两个表达式已预先校验通过，这里只可能是 cron 已停止等异常；兜底回滚快档。
+			cronInst.Remove(cronEntry)
+			cronEntry = 0
+			return fmt.Errorf("慢档 cron 表达式 %q 挂载失败: %w", othersExpr, err2)
 		}
 		cronEntryOthers = id2
 	}
@@ -296,23 +354,29 @@ type settingsView struct {
 	SettingsFile        string `json:"settingsFile"`
 }
 
-func settingsGetHandler(w http.ResponseWriter, r *http.Request) {
+// buildSettingsView 是 GET / PUT /api/settings 唯一的响应构造入口。
+// PUT 也复用它，避免漏字段导致前端保存后把慢档周期清空、勾选重置。
+func buildSettingsView() settingsView {
 	s := utiles.GetSettings()
+	return settingsView{
+		CheckOnly:           s.CheckOnly,
+		CheckCron:           s.CheckCron,
+		CheckCronOthers:     s.CheckCronOthers,
+		CleanOldImage:       s.CleanOldImageOn(),
+		EffectiveOnly:       effectiveOnly(),
+		EffectiveCron:       effectiveCron(),
+		EffectiveOthersCron: effectiveOthersCron(),
+		SettingsFile:        utiles.SettingsPath,
+	}
+}
+
+func settingsGetHandler(w http.ResponseWriter, r *http.Request) {
 	// 用 types.Resp 包一层：本项目的接口都是 {code,msg,data} 结构，
 	// 前端（以及其它调用方）按 j.data 取值。httpx.OkJson 是裸返回，不能用。
 	httpx.WriteJson(w, http.StatusOK, MyType.Resp{
 		Code: 200,
 		Msg:  "success",
-		Data: settingsView{
-			CheckOnly:           s.CheckOnly,
-			CheckCron:           s.CheckCron,
-			CheckCronOthers:     s.CheckCronOthers,
-			CleanOldImage:       s.CleanOldImageOn(),
-			EffectiveOnly:       effectiveOnly(),
-			EffectiveCron:       effectiveCron(),
-			EffectiveOthersCron: effectiveOthersCron(),
-			SettingsFile:        utiles.SettingsPath,
-		},
+		Data: buildSettingsView(),
 	})
 }
 
@@ -364,13 +428,7 @@ func settingsPutHandler(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJson(w, http.StatusOK, MyType.Resp{
 		Code: 200,
 		Msg:  "success",
-		Data: settingsView{
-			CheckOnly:     body.CheckOnly,
-			CheckCron:     body.CheckCron,
-			EffectiveOnly: effectiveOnly(),
-			EffectiveCron: effectiveCron(),
-			SettingsFile:  utiles.SettingsPath,
-		},
+		Data: buildSettingsView(),
 	})
 }
 
@@ -587,6 +645,21 @@ func RegisterHandlers(engine *rest.Server) {
 				Method:  http.MethodPost,
 				Path:    "/api/image/tag",
 				Handler: imageTagHandler,
+			},
+			// 【本地新增 2027-01-01】容器日志：列表 + SSE 实时流。
+			{
+				Method: http.MethodGet,
+				Path:   "/api/logs/containers",
+				Handler: func(w http.ResponseWriter, r *http.Request) {
+					utiles.LogsContainersHandler(appCtx, w, r)
+				},
+			},
+			{
+				Method: http.MethodGet,
+				Path:   "/api/logs/stream",
+				Handler: func(w http.ResponseWriter, r *http.Request) {
+					utiles.LogsStreamHandler(appCtx, w, r)
+				},
 			},
 		},
 	)

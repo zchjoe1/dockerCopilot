@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 )
 
 func UpdateProgram(ctx *svc.ServiceContext) error {
@@ -21,7 +22,7 @@ func UpdateProgram(ctx *svc.ServiceContext) error {
 	versionURL := githubProxy + "https://raw.githubusercontent.com/onlyLTY/dockerCopilot/UGREEN/version"
 	releaseBaseURL := githubProxy + "https://github.com/onlyLTY/dockerCopilot/releases/download"
 	logx.Infof("versionURL: %s", versionURL)
-	resp, err := http.Get(versionURL)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Get(versionURL)
 	if err != nil {
 		logx.Info("没有获取到最新版本信息:", err)
 		return nil
@@ -33,7 +34,7 @@ func UpdateProgram(ctx *svc.ServiceContext) error {
 		}
 	}(resp.Body)
 
-	versionData, err := io.ReadAll(resp.Body)
+	versionData, err := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	logx.Infof("versionData: %s", versionData)
 	if err != nil {
 		logx.Info("没有获取到最新版本信息:", err)
@@ -63,7 +64,8 @@ func UpdateProgram(ctx *svc.ServiceContext) error {
 }
 
 func downloadFile(url string, dest string) error {
-	resp, err := http.Get(url)
+	client := &http.Client{Timeout: 5 * time.Minute}
+	resp, err := client.Get(url)
 	if err != nil {
 		return err
 	}
@@ -73,6 +75,9 @@ func downloadFile(url string, dest string) error {
 			logx.Error("关闭resp.Body失败:", err)
 		}
 	}(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("下载返回 HTTP %d", resp.StatusCode)
+	}
 
 	out, err := os.Create(dest)
 	if err != nil {
@@ -85,8 +90,15 @@ func downloadFile(url string, dest string) error {
 		}
 	}(out)
 
-	_, err = io.Copy(out, resp.Body)
-	return err
+	// 限制最大 128MB，避免异常响应把磁盘打满
+	written, err := io.Copy(out, io.LimitReader(resp.Body, 128<<20))
+	if err != nil {
+		return err
+	}
+	if written >= 128<<20 {
+		return fmt.Errorf("下载文件超过 128MB 上限，已中止")
+	}
+	return nil
 }
 
 func decompressTarGz(gzFilePath string, dest string) error {

@@ -3,7 +3,9 @@ package utiles
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	dockerBackend "github.com/docker/docker/api/types/backend"
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
 	"github.com/onlyLTY/dockerCopilot/internal/svc"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -14,6 +16,7 @@ import (
 
 func RestoreContainer(ctx *svc.ServiceContext, filename string, taskID string) error {
 	var backupList []string
+	var failed []string
 	oldProgress := svc.TaskProgress{
 		TaskID:     taskID,
 		Percentage: 0,
@@ -73,28 +76,47 @@ func RestoreContainer(ctx *svc.ServiceContext, filename string, taskID string) e
 		}
 		reader, err := ctx.DockerClient.ImagePull(context.TODO(), containerInfo.Config.Image, restorePullOpts)
 		if err != nil {
-			backupList = append(backupList, containerInfo.Config.Image+"拉取镜像出现错误"+err.Error())
+			msg := containerInfo.Config.Image + "拉取镜像出现错误" + err.Error()
+			backupList = append(backupList, msg)
+			failed = append(failed, msg)
 			logx.Errorf("Failed to pull image: %v", err)
 			continue
 		}
 		err = decodePullResp(reader, ctx, taskID)
+		_ = reader.Close()
 		if err != nil {
-			backupList = append(backupList, containerInfo.Config.Image+"拉取镜像出现错误"+err.Error())
+			msg := containerInfo.Config.Image + "拉取镜像出现错误" + err.Error()
+			backupList = append(backupList, msg)
+			failed = append(failed, msg)
 			logx.Errorf("Failed to pull image: %v", err)
 			continue
 		}
 		_, err = ctx.DockerClient.ContainerCreate(context.TODO(), containerInfo.Config, containerInfo.HostConfig, containerInfo.NetworkingConfig, nil, containerInfo.Name)
 		if err != nil {
 			logx.Errorf("Failed to create container: %v", err)
-			info = "正在恢复第" + strconv.Itoa(i+1) + "个容器"
-			backupList = append(backupList, containerInfo.Name+"恢复失败"+err.Error())
+			msg := containerInfo.Name + "恢复失败" + err.Error()
+			backupList = append(backupList, msg)
+			failed = append(failed, msg)
 			continue
-		} else {
-			backupList = append(backupList, containerInfo.Name+"恢复成功")
 		}
+		// 创建出来只是 created 状态，不启动等于没恢复。
+		if err := ctx.DockerClient.ContainerStart(context.TODO(), containerInfo.Name, container.StartOptions{}); err != nil {
+			logx.Errorf("Failed to start restored container %s: %v", containerInfo.Name, err)
+			msg := containerInfo.Name + "启动失败" + err.Error()
+			backupList = append(backupList, msg)
+			failed = append(failed, msg)
+			continue
+		}
+		backupList = append(backupList, containerInfo.Name+"恢复成功")
 	}
 	oldProgress.Percentage = 100
 	oldProgress.DetailMsg = strings.Join(backupList, ",\n")
+	if len(failed) > 0 {
+		oldProgress.Message = fmt.Sprintf("恢复完成（%d 项失败）", len(failed))
+		oldProgress.IsDone = true
+		ctx.UpdateProgress(taskID, oldProgress)
+		return fmt.Errorf("恢复过程中有 %d 项失败: %s", len(failed), strings.Join(failed, "; "))
+	}
 	oldProgress.Message = "恢复完成"
 	oldProgress.IsDone = true
 	ctx.UpdateProgress(taskID, oldProgress)

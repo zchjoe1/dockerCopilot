@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/onlyLTY/dockerCopilot/internal/config"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -41,6 +42,7 @@ func fetchVersionFromURL(url string) (string, error) {
 		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment,
 		},
+		Timeout: 10 * time.Second,
 	}
 
 	resp, err := client.Get(url)

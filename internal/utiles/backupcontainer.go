@@ -54,18 +54,39 @@ func BackupContainer(ctx *svc.ServiceContext) error {
 	}
 	_, err = os.Stat(backupDir)
 	if os.IsNotExist(err) {
-		err = os.MkdirAll(backupDir, 0755)
+		err = os.MkdirAll(backupDir, 0700)
 		if err != nil {
 			logx.Error("Error creating backup directory:", err)
 			return err
 		}
 	}
-	currentDate := time.Now().Format("2006-01-02")
-	fileName := "backup-" + currentDate + ".json"
+	// 备份含全部容器 Config.Env（可能有密码/token），权限收紧到 0600；
+	// 文件名带时分秒，避免当天二次备份覆盖首次；临时文件 + rename 保证原子落盘。
+	fileName := "backup-" + time.Now().Format("2006-01-02-15-04-05") + ".json"
 	fullPath := filepath.Join(backupDir, fileName)
-	err = os.WriteFile(fullPath, jsonData, 0644)
+	tmp, err := os.CreateTemp(backupDir, ".backup-*.tmp")
 	if err != nil {
+		logx.Error("Error creating temp backup file:", err)
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		logx.Error("Error setting backup file mode:", err)
+		return err
+	}
+	if _, err := tmp.Write(jsonData); err != nil {
+		_ = tmp.Close()
 		logx.Error("Error writing to file:", err)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		logx.Error("Error closing temp backup file:", err)
+		return err
+	}
+	if err := os.Rename(tmpName, fullPath); err != nil {
+		logx.Error("Error renaming backup file:", err)
 		return err
 	}
 	return nil

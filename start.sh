@@ -1,10 +1,21 @@
 #!/bin/sh
 cd "${WORKDIR}" || exit
-# 判断当前目录下是否存在名为 dockerCopilot-new 的二进制文件
+# 自更新包（GitHub Release 的 dockerCopilot-<arch>.tar.gz）解压后，二进制位于
+# ./dist/linux/<arch>/dockerCopilot-new；旧版手工放置的则在 ./dockerCopilot-new。
+# 两种布局都兼容，找到就替换主二进制后重启。
+NEW_BIN=""
 if [ -f "./dockerCopilot-new" ]; then
-    # 如果存在，则用它覆盖 dockerCopilot
-    mv ./dockerCopilot-new ./dockerCopilot
-    # 赋予 dockerCopilot 执行权限
+    NEW_BIN="./dockerCopilot-new"
+else
+    for cand in ./dist/linux/*/dockerCopilot-new; do
+        if [ -f "$cand" ]; then
+            NEW_BIN="$cand"
+            break
+        fi
+    done
+fi
+if [ -n "$NEW_BIN" ]; then
+    mv -f "$NEW_BIN" ./dockerCopilot
     chmod +x ./dockerCopilot
 fi
 

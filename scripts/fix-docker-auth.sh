@@ -52,7 +52,7 @@ fix_once() {
 
   # ③ 合并
   python3 - "$TARGET" "$CANON" <<'PY'
-import json, sys
+import json, os, sys, tempfile
 target, canon = sys.argv[1], sys.argv[2]
 def load(p):
     try:
@@ -67,8 +67,21 @@ cur['auths'] = saved['auths']
 for k in ('HttpHeaders', 'credsStore', 'credHelpers'):
     if saved.get(k) and not cur.get(k):
         cur[k] = saved[k]
-with open(target, 'w', encoding='utf-8') as f:
-    json.dump(cur, f)
+# 原子替换：避免并发读取或崩溃时拿到半截 JSON
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(target)), prefix='.config-', suffix='.tmp')
+try:
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(cur, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, target)
+except Exception:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
 PY
 
   chmod 600 "$TARGET" 2>/dev/null

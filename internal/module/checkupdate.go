@@ -13,6 +13,7 @@ import (
 	"net/http"
 	url2 "net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -26,7 +27,18 @@ type ImageCheckList struct {
 	Err        string
 }
 type ImageUpdateData struct {
+	// 快档/慢档 cron 与列表查询、保存设置后的即时检查会并发读写 Data，
+	// 必须用 mu 保护，否则会触发 fatal error: concurrent map writes。
+	mu   sync.RWMutex
 	Data map[string]ImageCheckList
+}
+
+// Get 线程安全地读取单个镜像的检测结果。
+func (i *ImageUpdateData) Get(imageID string) (ImageCheckList, bool) {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	v, ok := i.Data[imageID]
+	return v, ok
 }
 
 const ContentDigestHeader = "Docker-Content-Digest"
@@ -149,7 +161,7 @@ func GetDigest(url string, token string) (string, error) {
 		ExpectContinueTimeout: 1 * time.Second,
 		TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
 	}
-	client := &http.Client{Transport: tr}
+	client := &http.Client{Transport: tr, Timeout: 30 * time.Second}
 
 	req, _ := http.NewRequest("HEAD", url, nil)
 
@@ -184,5 +196,7 @@ func GetDigest(url string, token string) (string, error) {
 
 // markCheck 统一落一条检查结果（成功与失败都写，避免"沉默的镜像"）。
 func (i *ImageUpdateData) markCheck(imageID, status, errMsg string) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
 	i.Data[imageID] = ImageCheckList{NeedUpdate: status == "update", Status: status, Err: errMsg}
 }

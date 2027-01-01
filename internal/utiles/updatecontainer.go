@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
@@ -14,10 +13,32 @@ import (
 	"github.com/onlyLTY/dockerCopilot/internal/svc"
 	"github.com/zeromicro/go-zero/core/logx"
 	"io"
+	"strings"
+	"sync"
 	"time"
 )
 
+// 同一容器的更新任务互斥：并发点两次「更新」不能同时停/改名/重建同一个容器。
+var (
+	containerUpdateMu   sync.Mutex
+	containerUpdateLock = map[string]*sync.Mutex{}
+)
+
+func lockContainerUpdate(id string) func() {
+	containerUpdateMu.Lock()
+	mu, ok := containerUpdateLock[id]
+	if !ok {
+		mu = &sync.Mutex{}
+		containerUpdateLock[id] = mu
+	}
+	containerUpdateMu.Unlock()
+	mu.Lock()
+	return mu.Unlock
+}
+
 func UpdateContainer(serviceContext *svc.ServiceContext, id string, name string, imageNameAndTag string, delOldContainer bool, taskID string) error {
+	unlock := lockContainerUpdate(id)
+	defer unlock()
 	ctx := context.Background()
 	serviceContext.UpdateProgress(taskID, svc.TaskProgress{
 		TaskID:     taskID,
@@ -66,6 +87,7 @@ func UpdateContainer(serviceContext *svc.ServiceContext, id string, name string,
 		logx.Errorf("Failed to pull image: %s", err)
 		return err
 	}
+	defer reader.Close()
 	err = decodePullResp(reader, serviceContext, taskID)
 	if err != nil {
 		oldTaskProgress.Message = "拉取镜像失败"
@@ -113,13 +135,33 @@ func UpdateContainer(serviceContext *svc.ServiceContext, id string, name string,
 	oldTaskProgress.DetailMsg = "正在重命名旧容器"
 	serviceContext.UpdateProgress(taskID, oldTaskProgress)
 	currentDate := time.Now().Format("2006-01-02-15-04-05")
-	err = serviceContext.DockerClient.ContainerRename(context.Background(), id, name+"-"+currentDate)
+	oldBackupName := name + "-" + currentDate
+	err = serviceContext.DockerClient.ContainerRename(context.Background(), id, oldBackupName)
 	if err != nil {
+		// 旧容器还在原名下，但前面已经停掉了，尽量拉回去避免服务中断。
+		if startErr := serviceContext.DockerClient.ContainerStart(context.Background(), id, container.StartOptions{}); startErr != nil {
+			logx.Errorf("重命名旧容器失败，且恢复启动失败: %v", startErr)
+		}
 		oldTaskProgress.Message = "重命名旧容器失败"
 		oldTaskProgress.DetailMsg = err.Error()
 		oldTaskProgress.IsDone = true
 		serviceContext.UpdateProgress(taskID, oldTaskProgress)
 		return err
+	}
+	// 从这一刻起旧容器已让出原名；后续任意一步失败都必须把旧容器改回原名并启动，
+	// 否则用户会在 docker ps 里彻底找不到原本的容器。
+	rollback := func(reason string) {
+		if rbErr := serviceContext.DockerClient.ContainerRename(context.Background(), id, name); rbErr != nil {
+			logx.Errorf("回滚：容器 %s 改回原名 %s 失败: %v（当前名 %s）", id, name, rbErr, oldBackupName)
+			oldTaskProgress.DetailMsg += fmt.Sprintf("；回滚改名失败，请把容器 %s 手工改回 %s", oldBackupName, name)
+			return
+		}
+		if rbErr := serviceContext.DockerClient.ContainerStart(context.Background(), id, container.StartOptions{}); rbErr != nil {
+			logx.Errorf("回滚：启动旧容器 %s 失败: %v", id, rbErr)
+			oldTaskProgress.DetailMsg += "；旧容器已改回原名但启动失败"
+			return
+		}
+		logx.Infof("容器 %s 更新失败，已回滚旧容器: %s", name, reason)
 	}
 	oldTaskProgress.Message = "重命名旧容器成功"
 	oldTaskProgress.DetailMsg = "重命名旧容器成功"
@@ -130,9 +172,10 @@ func UpdateContainer(serviceContext *svc.ServiceContext, id string, name string,
 	serviceContext.UpdateProgress(taskID, oldTaskProgress)
 	inspectedContainer, err := serviceContext.DockerClient.ContainerInspect(ctx, id)
 	if err != nil {
-		oldTaskProgress.Message = "获取容器信息失败"
+		oldTaskProgress.Message = "获取容器信息失败，已回滚旧容器"
 		oldTaskProgress.DetailMsg = err.Error()
 		oldTaskProgress.IsDone = true
+		rollback(err.Error())
 		serviceContext.UpdateProgress(taskID, oldTaskProgress)
 		logx.Error("获取容器信息失败" + err.Error())
 		return err
@@ -151,11 +194,12 @@ func UpdateContainer(serviceContext *svc.ServiceContext, id string, name string,
 		EndpointsConfig: inspectedContainer.NetworkSettings.Networks,
 	}
 	containerName := name
-	_, err = serviceContext.DockerClient.ContainerCreate(ctx, config, hostConfig, networkingConfig, nil, containerName)
+	newContainer, err := serviceContext.DockerClient.ContainerCreate(ctx, config, hostConfig, networkingConfig, nil, containerName)
 	if err != nil {
-		oldTaskProgress.Message = "创建新容器失败"
+		oldTaskProgress.Message = "创建新容器失败，已回滚旧容器"
 		oldTaskProgress.DetailMsg = err.Error()
 		oldTaskProgress.IsDone = true
+		rollback(err.Error())
 		serviceContext.UpdateProgress(taskID, oldTaskProgress)
 		return err
 	}
@@ -171,9 +215,14 @@ func UpdateContainer(serviceContext *svc.ServiceContext, id string, name string,
 		CheckpointDir: "",
 	})
 	if err != nil {
-		oldTaskProgress.Message = "启动新容器失败"
+		// 先删掉占着原名的已创建容器，否则旧容器改回原名会撞名。
+		if rmErr := serviceContext.DockerClient.ContainerRemove(context.Background(), newContainer.ID, container.RemoveOptions{Force: true}); rmErr != nil {
+			logx.Errorf("清理未启动的新容器 %s 失败: %v", newContainer.ID, rmErr)
+		}
+		oldTaskProgress.Message = "启动新容器失败，已回滚旧容器"
 		oldTaskProgress.DetailMsg = err.Error()
 		oldTaskProgress.IsDone = true
+		rollback(err.Error())
 		serviceContext.UpdateProgress(taskID, oldTaskProgress)
 		return err
 	}
@@ -256,12 +305,15 @@ func decodePullResp(reader io.Reader, ctx *svc.ServiceContext, taskID string) (e
 	}
 }
 
-/* registryAuthForPull 把 dc 自己读到的 docker 凭据转成 Docker API 要的
-   X-Registry-Auth 形态：**base64url(JSON{username,password,serveraddress})**。
+/*
+registryAuthForPull 把 dc 自己读到的 docker 凭据转成 Docker API 要的
 
-   ⚠️ module.AuthForWithSource 返回的是 base64(user:pass)（检测路径拿它拼 Basic 头），
-      两种编码不通用：直接塞给 ImagePull 会被 daemon 当成"没有凭据"。
-   ⚠️ 取不到 / 解不开就返回空串，让调用方走匿名拉取（与改动前行为一致，不引入新失败面）。 */
+	X-Registry-Auth 形态：**base64url(JSON{username,password,serveraddress})**。
+
+	⚠️ module.AuthForWithSource 返回的是 base64(user:pass)（检测路径拿它拼 Basic 头），
+	   两种编码不通用：直接塞给 ImagePull 会被 daemon 当成"没有凭据"。
+	⚠️ 取不到 / 解不开就返回空串，让调用方走匿名拉取（与改动前行为一致，不引入新失败面）。
+*/
 func registryAuthForPull(imageNameAndTag string) string {
 	auth, _ := module.AuthForWithSource(imageNameAndTag)
 	if auth == "" {
