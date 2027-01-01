@@ -10,17 +10,10 @@ import {
   Cpu,
   MemoryStick,
   AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  MinusCircle,
   Loader2,
   ArrowUpDown,
   ChevronDown,
-  ChevronUp,
   Sparkles,
-  StopCircle,
-  RotateCw,
 } from 'lucide-react'
 import {
   getTaskProgress,
@@ -573,29 +566,6 @@ export function ContainersPage({
     void runBatchQueue(queueItems)
   }
 
-  const handleCancelBatch = () => {
-    batchAbortRef.current = true
-    setBatch((prev) => (prev ? { ...prev, cancelling: true } : prev))
-    toast.info('已请求中止，当前容器完成后将停止后续更新')
-  }
-
-  const handleRetryFailedBatch = () => {
-    if (!batch || batch.running) return
-    const failedItems: BatchUpdateItem[] = batch.items
-      .filter((it) => it.status === 'failed' || it.status === 'skipped')
-      .map((it) => ({
-        ...it,
-        status: 'pending',
-        taskId: undefined,
-        percentage: 0,
-        message: '等待重试',
-        detailMsg: undefined,
-      }))
-    if (failedItems.length > 0) {
-      void runBatchQueue(failedItems)
-    }
-  }
-
   const batchSummary = useMemo(() => {
     if (!batch) return null
     const total = batch.items.length
@@ -721,16 +691,6 @@ export function ContainersPage({
       setModalSubmitting(false)
     }
   }
-
-  const dismissTask = (taskId: string) => {
-    setTasks((prev) => {
-      const next = { ...prev }
-      delete next[taskId]
-      return next
-    })
-  }
-
-  const taskList = Object.values(tasks)
 
   return (
     <div className="space-y-3 sm:space-y-5">
@@ -883,11 +843,15 @@ export function ContainersPage({
                   <span className="sm:hidden">{card.shortLabel}</span>
                   <span className="hidden sm:inline">{card.label}</span>
                 </div>
-                <div
-                  className={`mt-0.5 text-[18px] leading-none font-bold tracking-tight tabular-nums sm:mt-1 sm:text-[24px] ${card.numTone}`}
-                >
-                  {loading ? '—' : card.value}
-                </div>
+                {loading ? (
+                  <div className="mt-1.5 h-[18px] w-10 animate-pulse rounded-md bg-[var(--ios-fill)] sm:mt-2 sm:h-[24px] sm:w-14" />
+                ) : (
+                  <div
+                    className={`mt-0.5 text-[18px] leading-none font-bold tracking-tight tabular-nums sm:mt-1 sm:text-[24px] ${card.numTone}`}
+                  >
+                    {card.value}
+                  </div>
+                )}
               </div>
               <div
                 className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-2xl sm:flex ${card.accent}`}
@@ -899,246 +863,6 @@ export function ContainersPage({
         })}
       </section>
 
-      {/* Batch Update Queue Progress Banner */}
-      {batch && batchSummary && (
-        <section
-          ref={batchBannerRef}
-          aria-label="批量更新进度"
-          className="dc-fade-up ios-card overflow-hidden rounded-[20px] border-[var(--ios-accent)]/25"
-        >
-          <div className="space-y-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2.5">
-                {batch.running ? (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ios-accent)]/14 text-[var(--ios-accent)]">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  </div>
-                ) : batchSummary.failed > 0 ? (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ios-orange)]/15 text-[var(--ios-orange)]">
-                    <AlertTriangle className="h-4 w-4" />
-                  </div>
-                ) : (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ios-green)]/14 text-[var(--ios-green)]">
-                    <CheckCircle2 className="h-4 w-4" />
-                  </div>
-                )}
-
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-[var(--ios-fg)]">
-                    <span>
-                      {batch.running
-                        ? batch.cancelling
-                          ? '正在等待当前任务完成并中止…'
-                          : `批量更新进行中 (${Math.min(batchSummary.done + 1, batchSummary.total)}/${batchSummary.total})`
-                        : '批量更新已结束'}
-                    </span>
-                    <span className="font-mono text-[12px] text-[var(--ios-accent)] tabular-nums">
-                      {batchSummary.overallPct}%
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-[var(--ios-fg-tertiary)] tabular-nums">
-                    {batchSummary.activeItem ? (
-                      <span className="truncate text-[var(--ios-fg-secondary)]">
-                        当前：{batchSummary.activeItem.containerName} · {batchSummary.activeItem.message}
-                      </span>
-                    ) : (
-                      <>
-                        <span className="text-[var(--ios-green)]">成功 {batchSummary.success}</span>
-                        {batchSummary.failed > 0 && (
-                          <span className="text-[var(--ios-red)]">失败 {batchSummary.failed}</span>
-                        )}
-                        {batchSummary.skipped > 0 && (
-                          <span>跳过 {batchSummary.skipped}</span>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                {batch.running ? (
-                  <button
-                    type="button"
-                    disabled={batch.cancelling}
-                    onClick={handleCancelBatch}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[var(--ios-red)]/12 px-2.5 py-1.5 text-[12px] font-medium text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95 disabled:opacity-50"
-                  >
-                    <StopCircle className="h-3.5 w-3.5" />
-                    {batch.cancelling ? '中止中…' : '停止后续'}
-                  </button>
-                ) : (
-                  <>
-                    {(batchSummary.failed > 0 || batchSummary.skipped > 0) && (
-                      <button
-                        type="button"
-                        onClick={handleRetryFailedBatch}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[var(--ios-accent)]/14 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ios-accent)] transition hover:bg-[var(--ios-accent)]/22 active:scale-95"
-                      >
-                        <RotateCw className="h-3.5 w-3.5" />
-                        重试未完成 ({batchSummary.failed + batchSummary.skipped})
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setBatch(null)}
-                      className="rounded-xl bg-[var(--ios-fill)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] active:scale-95"
-                    >
-                      收起
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setBatch((prev) => (prev ? { ...prev, expanded: !prev.expanded } : prev))
-                  }
-                  aria-label={batch.expanded ? '折叠队列详情' : '展开队列详情'}
-                  className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--ios-fill)] text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)]"
-                >
-                  {batch.expanded ? (
-                    <ChevronUp className="h-4 w-4" />
-                  ) : (
-                    <ChevronDown className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Overall Progress Bar */}
-            <div className="h-2 overflow-hidden rounded-full bg-[var(--ios-fill)]">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  batch.running
-                    ? 'dc-progress-active bg-[var(--ios-accent)]'
-                    : batchSummary.failed > 0
-                      ? 'bg-[var(--ios-orange)]'
-                      : 'bg-[var(--ios-green)]'
-                }`}
-                style={{ width: `${Math.min(Math.max(batchSummary.overallPct, batch.running ? 4 : 0), 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Expandable Per-Container Queue List */}
-          {batch.expanded && (
-            <div className="max-h-56 divide-y divide-[var(--ios-separator)] overflow-y-auto border-t border-[var(--ios-border)] bg-[var(--ios-card-elevated)]/50">
-              {batch.items.map((item) => (
-                <div
-                  key={item.containerId}
-                  className="flex items-center justify-between gap-3 px-4 py-2 text-[12px]"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {item.status === 'updating' ? (
-                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--ios-accent)]" />
-                    ) : item.status === 'success' ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--ios-green)]" />
-                    ) : item.status === 'failed' ? (
-                      <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--ios-red)]" />
-                    ) : item.status === 'skipped' ? (
-                      <MinusCircle className="h-3.5 w-3.5 shrink-0 text-[var(--ios-fg-tertiary)]" />
-                    ) : (
-                      <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--ios-fg-tertiary)]" />
-                    )}
-                    <span className="truncate font-semibold text-[var(--ios-fg)]">
-                      {item.containerName}
-                    </span>
-                    <span
-                      title={item.detailMsg || item.message}
-                      className={`truncate ${
-                        item.status === 'failed'
-                          ? 'text-[var(--ios-red)]'
-                          : item.status === 'updating'
-                            ? 'text-[var(--ios-accent)]'
-                            : 'text-[var(--ios-fg-tertiary)]'
-                      }`}
-                    >
-                      {item.message}
-                    </span>
-                  </div>
-
-                  <span className="shrink-0 font-mono text-[11px] text-[var(--ios-fg-tertiary)] tabular-nums">
-                    {item.status === 'updating'
-                      ? `${item.percentage}%`
-                      : item.status === 'success'
-                        ? '完成'
-                        : item.status === 'failed'
-                          ? '失败'
-                          : item.status === 'skipped'
-                            ? '已跳过'
-                            : '队列中'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Active / Recent Update Tasks Banner */}
-      {taskList.length > 0 && (
-        <section className="space-y-2.5" aria-label="更新任务进度">
-          {taskList.map((item) => {
-            const done = item.progress.isDone
-            const failed = done && item.progress.message.includes('失败')
-            return (
-              <div
-                key={item.taskId}
-                className="dc-fade-up ios-card flex flex-col gap-2 rounded-[18px] p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center gap-2 text-[13px] font-semibold">
-                    {!done ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--ios-accent)]" />
-                    ) : failed ? (
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--ios-red)]" />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ios-green)]" />
-                    )}
-                    <span className="truncate">{item.containerName}</span>
-                    <span className="text-[12px] font-normal text-[var(--ios-fg-secondary)]">
-                      {item.progress.message}
-                    </span>
-                    <span className="ml-auto font-mono text-[12px] text-[var(--ios-accent)] tabular-nums sm:ml-2">
-                      {item.progress.percentage}%
-                    </span>
-                  </div>
-
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--ios-fill)]">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        failed
-                          ? 'bg-[var(--ios-red)]'
-                          : done
-                            ? 'bg-[var(--ios-green)]'
-                            : 'dc-progress-active bg-[var(--ios-accent)]'
-                      }`}
-                      style={{ width: `${Math.min(Math.max(item.progress.percentage, 5), 100)}%` }}
-                    />
-                  </div>
-
-                  {item.progress.detailMsg && (
-                    <p className="truncate font-mono text-[11px] text-[var(--ios-fg-tertiary)]">
-                      {item.progress.detailMsg}
-                    </p>
-                  )}
-                </div>
-
-                {done && (
-                  <button
-                    type="button"
-                    onClick={() => dismissTask(item.taskId)}
-                    className="self-end rounded-xl bg-[var(--ios-fill)] px-3 py-1.5 text-[12px] font-medium text-[var(--ios-fg-secondary)] transition hover:bg-[var(--ios-fill-strong)] hover:text-[var(--ios-fg)] sm:self-center"
-                  >
-                    收起
-                  </button>
-                )}
-              </div>
-            )
-          })}
-        </section>
-      )}
 
       {/* Search + Segmented Filter + Sort Toolbar */}
       <section className="flex flex-col gap-2 sm:gap-3 md:flex-row md:items-center md:justify-between">
@@ -1235,7 +959,7 @@ export function ContainersPage({
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="ios-card h-[222px] animate-pulse rounded-[22px] p-4 sm:rounded-[24px] sm:p-5"
+              className="ios-card flex h-[246px] flex-col justify-between animate-pulse rounded-[22px] p-4 sm:h-[254px] sm:rounded-[24px] sm:p-5"
             >
               <div className="flex items-center gap-3">
                 <div className="h-11 w-11 rounded-[14px] bg-[var(--ios-fill)]" />
@@ -1246,7 +970,7 @@ export function ContainersPage({
                 <div className="h-5 w-14 rounded-full bg-[var(--ios-fill)]" />
               </div>
               <div className="mt-3.5 h-8 rounded-[13px] bg-[var(--ios-fill)]" />
-              <div className="mt-3 h-12 rounded-[14px] bg-[var(--ios-fill)]/70" />
+              <div className="mt-3 h-16 rounded-[14px] bg-[var(--ios-fill)]/70" />
               <div className="mt-4 flex items-center justify-between border-t border-[var(--ios-border)] pt-3">
                 <div className="flex gap-1.5">
                   <div className="h-[34px] w-16 rounded-[11px] bg-[var(--ios-fill)]" />

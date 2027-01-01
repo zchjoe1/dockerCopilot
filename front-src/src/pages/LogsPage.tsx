@@ -118,6 +118,7 @@ export function LogsPage({
   const selectedRef = useRef<string>(selected)
   const didInitSelectionRef = useRef<boolean>(false)
   const pauseInPlaceRef = useRef<boolean>(false)
+  const resumeOnActivateRef = useRef<boolean>(false)
 
   autoScrollRef.current = autoScroll
   isAtBottomRef.current = isAtBottom
@@ -257,6 +258,7 @@ export function LogsPage({
   useEffect(() => {
     const justBecameActive = isActive && !wasActiveRef.current
     wasActiveRef.current = isActive
+    if (justBecameActive) resumeOnActivateRef.current = true
     if (!justBecameActive) return
 
     requestAnimationFrame(() => {
@@ -270,8 +272,14 @@ export function LogsPage({
     })
   }, [isActive])
 
-  // Open SSE stream whenever target, tail, follow, or manual reconnect epoch changes
+  // Open SSE stream whenever target, tail, follow, isActive, or manual reconnect epoch changes
   useEffect(() => {
+    // keep-alive 页面切走时断开长连接，避免后台一直占用 Docker 日志流
+    if (!isActive) {
+      closeStream()
+      setStreamState('idle')
+      return
+    }
     if (pauseInPlaceRef.current && !follow) {
       pauseInPlaceRef.current = false
       return
@@ -345,6 +353,18 @@ export function LogsPage({
           es.close()
           esRef.current = null
         }
+        // 容器重启或流正常结束后，follow 模式下退避重连（保留已有日志行）
+        if (follow) {
+          reconnectAttemptsRef.current += 1
+          if (reconnectAttemptsRef.current <= 5) {
+            setStreamState('connecting')
+            reconnectTimerRef.current = window.setTimeout(() => {
+              reconnectTimerRef.current = null
+              open(false)
+            }, 2500)
+            return
+          }
+        }
         if (reason === 'error') {
           setStreamState('error')
         } else {
@@ -378,13 +398,14 @@ export function LogsPage({
       }
     }
 
-    open(true)
+    open(!resumeOnActivateRef.current)
+    resumeOnActivateRef.current = false
 
     return () => {
       disposed = true
       closeStream()
     }
-  }, [selected, tail, follow, streamEpoch, closeStream, enqueueLine])
+  }, [selected, tail, follow, isActive, streamEpoch, closeStream, enqueueLine])
 
   // Auto-scroll when new lines arrive and user hasn't scrolled away
   useEffect(() => {

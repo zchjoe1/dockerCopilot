@@ -14,6 +14,10 @@ func BackupList(ctx *svc.ServiceContext) ([]string, error) {
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
+		// 首次使用尚未创建备份目录时，返回空列表而不是 500（创建备份时才会 MkdirAll）。
+		if os.IsNotExist(err) {
+			return []string{}, nil
+		}
 		return nil, err
 	}
 	for _, entry := range entries {

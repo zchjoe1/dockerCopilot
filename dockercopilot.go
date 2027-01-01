@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -154,8 +155,10 @@ export const customImageLogos = {
 	// 供 /api/containers 把数字直接带进卡片。详见 utiles/containerstats.go 顶部说明。
 	utiles.StartStatsSampler(ctx)
 
+	// 与 cron.ParseStandard 保持一致（含 Descriptor），否则保存 @every 表达式
+	// 会通过校验却在 AddFunc 时失败，导致定时任务挂不上。
 	corndanmu := cron.New(cron.WithParser(cron.NewParser(
-		cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow,
+		cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor,
 	)))
 	cronInst = corndanmu
 	if err := applyCron(); err != nil {
@@ -253,31 +256,28 @@ func applyCron() error {
 	if cronInst == nil {
 		return nil
 	}
-	if cronEntry != 0 {
-		cronInst.Remove(cronEntry)
-		cronEntry = 0
-	}
-	// 慢档从「开启」改成「关闭」时，旧 entry 也必须摘掉，否则仍在后台跑。
-	if cronEntryOthers != 0 {
-		cronInst.Remove(cronEntryOthers)
-		cronEntryOthers = 0
-	}
+	oldEntry, oldEntryOthers := cronEntry, cronEntryOthers
 	id, err := cronInst.AddFunc(expr, checkAll)
 	if err != nil {
 		return fmt.Errorf("cron 表达式 %q 挂载失败: %w", expr, err)
 	}
-	cronEntry = id
-
+	var id2 cron.EntryID
 	if othersExpr != "" {
-		id2, err2 := cronInst.AddFunc(othersExpr, checkOthers)
-		if err2 != nil {
-			// 两个表达式已预先校验通过，这里只可能是 cron 已停止等异常；兜底回滚快档。
-			cronInst.Remove(cronEntry)
-			cronEntry = 0
-			return fmt.Errorf("慢档 cron 表达式 %q 挂载失败: %w", othersExpr, err2)
+		id2, err = cronInst.AddFunc(othersExpr, checkOthers)
+		if err != nil {
+			// 新任务挂失败时回滚刚挂的快档，旧任务始终保持不动。
+			cronInst.Remove(id)
+			return fmt.Errorf("慢档 cron 表达式 %q 挂载失败: %w", othersExpr, err)
 		}
-		cronEntryOthers = id2
 	}
+	// 新任务全部挂成功后才摘旧任务；慢档从「开启」改为「关闭」时 id2=0 一并摘旧。
+	if oldEntry != 0 {
+		cronInst.Remove(oldEntry)
+	}
+	if oldEntryOthers != 0 {
+		cronInst.Remove(oldEntryOthers)
+	}
+	cronEntry, cronEntryOthers = id, id2
 	logx.Infof("镜像更新检测周期: 优先名单 %q / 其余 %q（可在「设置」页修改，无需重启）", expr, othersExpr)
 	return nil
 }
@@ -607,11 +607,38 @@ func compressibleContentType(ct string) bool {
 	return false
 }
 
+// addVary 合并 Vary 头，不覆盖外层 originGuardRouter 设置的 Vary: Origin。
+func addVary(h http.Header, token string) {
+	for _, v := range h.Values("Vary") {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				return
+			}
+		}
+	}
+	h.Add("Vary", token)
+}
+
+// matchETag 支持逗号列表与弱 ETag（W/"..."）。
+func matchETag(header, etag string) bool {
+	for _, item := range strings.Split(header, ",") {
+		item = strings.TrimSpace(item)
+		if strings.HasPrefix(item, "W/") {
+			item = strings.TrimSpace(item[2:])
+		}
+		if item == "*" || item == etag {
+			return true
+		}
+	}
+	return false
+}
+
 // cachedStatic 给静态资源补 ETag（304 条件请求）与 gzip 文本压缩。
 // 首次请求捕获响应并缓存；条件命中只回 304，二次打开几乎零传输。
-func cachedStatic(next http.Handler) http.Handler {
+// handlerID 区分不同包装的 next，避免不同响应共享同一缓存 key。
+func cachedStatic(handlerID string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := r.URL.Path
+		key := handlerID + "|" + path.Clean(r.URL.Path)
 		v, ok := staticCache.Load(key)
 		if !ok {
 			cap := &captureResponseWriter{header: make(http.Header), status: http.StatusOK}
@@ -644,7 +671,10 @@ func cachedStatic(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
 		w.Header().Set("ETag", e.etag)
-		if r.Header.Get("If-None-Match") == e.etag {
+		if len(e.gz) > 0 {
+			addVary(w.Header(), "Accept-Encoding")
+		}
+		if matchETag(r.Header.Get("If-None-Match"), e.etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -653,13 +683,12 @@ func cachedStatic(next http.Handler) http.Handler {
 		w.Header().Set("ETag", e.etag)
 		if len(e.gz) > 0 && strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
 			w.Header().Set("Content-Encoding", "gzip")
-			w.Header().Set("Vary", "Accept-Encoding")
+			addVary(w.Header(), "Accept-Encoding")
 			w.Header().Set("Content-Length", strconv.Itoa(len(e.gz)))
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(e.gz)
 			return
 		}
-		w.Header().Del("Vary")
 		w.Header().Set("Content-Length", strconv.Itoa(len(e.raw)))
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(e.raw)
@@ -672,7 +701,7 @@ func RegisterHandlers(engine *rest.Server) {
 		log.Fatal(err)
 	}
 
-	frontFileServer := cachedStatic(http.StripPrefix("/manager", http.FileServer(http.FS(frontFS))))
+	frontFileServer := cachedStatic("front", http.StripPrefix("/manager", http.FileServer(http.FS(frontFS))))
 
 	// 【本地新增 2026-11-02】首页注入「自动登录」：local 分支已去掉后端密码校验，
 	// 但前端仍会先弹登录框（它只看 localStorage 里有没有 docker_copilot_token）。
@@ -687,7 +716,7 @@ func RegisterHandlers(engine *rest.Server) {
 		snippet := "<script>\n(function(){\n  try{\n    var K=\"docker_copilot_token\";\n    if(localStorage.getItem(K)) return;\n    var fd=new FormData(); fd.append(\"secretKey\",\"\");\n    fetch(\"/api/auth\",{method:\"POST\",body:fd})\n      .then(function(r){return r.json();})\n      .then(function(d){var j=d&&d.data&&d.data.jwt; if(j){localStorage.setItem(K,j); location.reload();}})\n      .catch(function(){});\n  }catch(e){}\n})();\n</script>\n"
 		return []byte(strings.Replace(string(html), "</body>", snippet+"</body>", 1))
 	}
-	indexHandler := cachedStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	indexHandler := cachedStatic("index", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, err := fs.ReadFile(frontFS, "index.html")
 		if err != nil {
 			frontFileServer.ServeHTTP(w, r)
@@ -697,7 +726,7 @@ func RegisterHandlers(engine *rest.Server) {
 		_, _ = w.Write(injectAutoLogin(b))
 	})).ServeHTTP
 
-	assetsHandler := cachedStatic(http.FileServer(http.FS(frontFS)))
+	assetsHandler := cachedStatic("assets", http.FileServer(http.FS(frontFS)))
 
 	// Serve custom icons
 	iconFileServer := http.StripPrefix("/src/config/image/", http.FileServer(http.Dir("/data/config/image")))

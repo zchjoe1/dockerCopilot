@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
 interface ModalProps {
@@ -58,7 +59,9 @@ export function Modal({
 
   if (!open) return null
 
-  return (
+  // 挂到 document.body：避免祖先 .dc-page-enter 的 transform 形成 fixed 包含块，
+  // 否则弹窗背板会相对超高页面容器定位，卡片可能跑出视口只剩遮罩。
+  return createPortal(
     <div
       className="dc-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/55 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center sm:p-4"
       onPointerDown={(e) => {
@@ -105,6 +108,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
