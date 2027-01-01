@@ -213,7 +213,7 @@ export function BatchUpdateModal({
         <div className="rounded-xl bg-[var(--ios-fill)]/75 px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--ios-fg-secondary)]">
           <p>
             容器将按队列<strong className="font-semibold text-[var(--ios-fg)]">逐个顺序更新</strong>
-            ，避免同时拉取镜像占用过多带宽与磁盘 I/O；更新期间切换其他页面不会中断队列，且随时可中止后续任务。
+            ，避免同时拉取镜像占用过多带宽与磁盘 I/O；更新期间切换其他页面不会中断队列。
           </p>
           {hasSelfSelected && (
             <p className="mt-1.5 flex items-start gap-1.5 text-[var(--ios-orange)]">

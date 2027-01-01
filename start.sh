@@ -19,5 +19,6 @@ if [ -n "$NEW_BIN" ]; then
     chmod +x ./dockerCopilot
 fi
 
-# 运行 dockerCopilot
-./dockerCopilot
+# 运行 dockerCopilot：用 exec 替换 sh，使二进制直接成为 PID1，
+# 这样 docker stop 的 SIGTERM 能直达 Go 进程并触发 go-zero 优雅停机。
+exec ./dockerCopilot

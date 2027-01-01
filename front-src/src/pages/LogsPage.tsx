@@ -57,6 +57,10 @@ function detectLevel(line: string): LogEntry['level'] {
   return 'normal'
 }
 
+function logLineKey(payload: LogLineEvent): string {
+  return `${payload.time || ''}\0${payload.stream || ''}\0${payload.line || ''}`
+}
+
 function pickDefaultContainer(
   items: LogContainerItem[],
   preferred?: string | null,
@@ -119,10 +123,30 @@ export function LogsPage({
   const didInitSelectionRef = useRef<boolean>(false)
   const pauseInPlaceRef = useRef<boolean>(false)
   const resumeOnActivateRef = useRef<boolean>(false)
+  const recentKeysRef = useRef<string[]>([])
+  const dedupeKeysRef = useRef<Set<string>>(new Set())
+  const dedupeActiveRef = useRef<boolean>(false)
 
   autoScrollRef.current = autoScroll
   isAtBottomRef.current = isAtBottom
   selectedRef.current = selected
+
+  const flushPending = useCallback(() => {
+    rafRef.current = null
+    const batch = pendingQueueRef.current
+    if (batch.length === 0) return
+    pendingQueueRef.current = []
+
+    const keys = [...recentKeysRef.current, ...batch.map(logLineKey)]
+    recentKeysRef.current = keys.length > MAX_LINES ? keys.slice(-MAX_LINES) : keys
+
+    setLines((prev) => {
+      const merged = prev.length + batch.length <= MAX_LINES
+        ? [...prev, ...batch]
+        : [...prev, ...batch].slice(-MAX_LINES)
+      return merged
+    })
+  }, [])
 
   const closeStream = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -137,7 +161,16 @@ export function LogsPage({
       window.cancelAnimationFrame(rafRef.current)
       rafRef.current = null
     }
+    // 先冲刷待写入帧，避免重连/切页时丢失已收到的最后一批日志
+    flushPending()
+  }, [flushPending])
+
+  const clearLineBuffer = useCallback(() => {
     pendingQueueRef.current = []
+    recentKeysRef.current = []
+    dedupeKeysRef.current.clear()
+    dedupeActiveRef.current = false
+    setLines([])
   }, [])
 
   const scrollToBottom = useCallback((smooth = false) => {
@@ -151,22 +184,15 @@ export function LogsPage({
     setIsAtBottom(true)
   }, [])
 
-  const flushPending = useCallback(() => {
-    rafRef.current = null
-    const batch = pendingQueueRef.current
-    if (batch.length === 0) return
-    pendingQueueRef.current = []
-
-    setLines((prev) => {
-      const merged = prev.length + batch.length <= MAX_LINES
-        ? [...prev, ...batch]
-        : [...prev, ...batch].slice(-MAX_LINES)
-      return merged
-    })
-  }, [])
-
   const enqueueLine = useCallback(
     (payload: LogLineEvent) => {
+      // 保留历史的重连会重新收到后端 tail 行；跳过与现有历史重叠的前缀行，
+      // 直到遇到第一条新行后停止去重，保证不重复、不丢新行。
+      if (dedupeActiveRef.current) {
+        if (dedupeKeysRef.current.has(logLineKey(payload))) return
+        dedupeActiveRef.current = false
+        dedupeKeysRef.current.clear()
+      }
       const rawLine = payload.line || ''
       const ansi = hasAnsi(rawLine)
       const plainLine = ansi ? stripAnsi(rawLine) : rawLine
@@ -240,19 +266,19 @@ export function LogsPage({
       lastHandledReqSeqRef.current = requestSeq
       if (initialContainer && initialContainer !== selectedRef.current) {
         setSelected(initialContainer)
-        setLines([])
+        clearLineBuffer()
         setIsAtBottom(true)
         savedScrollTopRef.current = 0
         setStreamEpoch((n) => n + 1)
       }
     } else if (initialContainer && initialContainer !== selectedRef.current) {
       setSelected(initialContainer)
-      setLines([])
+      clearLineBuffer()
       setIsAtBottom(true)
       savedScrollTopRef.current = 0
       setStreamEpoch((n) => n + 1)
     }
-  }, [initialContainer, requestSeq])
+  }, [initialContainer, requestSeq, clearLineBuffer])
 
   // Restore scroll position when returning to the kept-alive Logs tab
   useEffect(() => {
@@ -299,7 +325,10 @@ export function LogsPage({
       if (disposed) return
       closeStream()
       if (clearBuffer) {
-        setLines([])
+        clearLineBuffer()
+      } else {
+        dedupeKeysRef.current = new Set(recentKeysRef.current)
+        dedupeActiveRef.current = recentKeysRef.current.length > 0
       }
       setStreamError(null)
       setStreamState('connecting')
@@ -405,7 +434,7 @@ export function LogsPage({
       disposed = true
       closeStream()
     }
-  }, [selected, tail, follow, isActive, streamEpoch, closeStream, enqueueLine])
+  }, [selected, tail, follow, isActive, streamEpoch, closeStream, clearLineBuffer, enqueueLine])
 
   // Auto-scroll when new lines arrive and user hasn't scrolled away
   useEffect(() => {
@@ -443,7 +472,7 @@ export function LogsPage({
 
   const handleContainerChange = (next: string) => {
     setSelected(next)
-    setLines([])
+    clearLineBuffer()
     setStreamError(null)
     setIsAtBottom(true)
     onSelectContainer?.(next)
@@ -473,8 +502,7 @@ export function LogsPage({
   }
 
   const handleClear = () => {
-    pendingQueueRef.current = []
-    setLines([])
+    clearLineBuffer()
     toast.info('已清空当前日志视图')
   }
 

@@ -50,7 +50,7 @@ interface TrackedTask {
   progress: TaskProgress
 }
 
-type BatchItemStatus = 'pending' | 'updating' | 'success' | 'failed' | 'skipped'
+type BatchItemStatus = 'pending' | 'updating' | 'success' | 'failed'
 
 interface BatchUpdateItem {
   containerId: string
@@ -66,7 +66,6 @@ interface BatchUpdateItem {
 
 interface BatchUpdateState {
   running: boolean
-  cancelling: boolean
   expanded: boolean
   items: BatchUpdateItem[]
 }
@@ -144,8 +143,6 @@ export function ContainersPage({
   tasksRef.current = tasks
 
   const [batch, setBatch] = useState<BatchUpdateState | null>(null)
-  const batchAbortRef = useRef(false)
-  const batchBannerRef = useRef<HTMLElement | null>(null)
   const mountedRef = useRef(true)
   const wasActiveRef = useRef(isActive)
   const lastUpdatedRef = useRef<number>(0)
@@ -398,10 +395,8 @@ export function ContainersPage({
     async (queueItems: BatchUpdateItem[]) => {
       if (queueItems.length === 0) return
 
-      batchAbortRef.current = false
       setBatch({
         running: true,
-        cancelling: false,
         expanded: true,
         items: queueItems,
       })
@@ -409,25 +404,10 @@ export function ContainersPage({
 
       let okCount = 0
       let failCount = 0
-      let skippedCount = 0
 
       for (let idx = 0; idx < queueItems.length; idx++) {
         if (!mountedRef.current) return
         const item = queueItems[idx]
-
-        if (batchAbortRef.current) {
-          skippedCount += queueItems.length - idx
-          setBatch((prev) => {
-            if (!prev) return prev
-            const nextItems = prev.items.map((it, i) =>
-              i >= idx && it.status === 'pending'
-                ? { ...it, status: 'skipped' as BatchItemStatus, message: '已中止跳过' }
-                : it,
-            )
-            return { ...prev, items: nextItems }
-          })
-          break
-        }
 
         updateBatchItem(idx, {
           status: 'updating',
@@ -534,14 +514,10 @@ export function ContainersPage({
       }
 
       if (!mountedRef.current) return
-      setBatch((prev) => (prev ? { ...prev, running: false, cancelling: false } : prev))
+      setBatch((prev) => (prev ? { ...prev, running: false } : prev))
       void fetchContainers(true)
 
-      if (skippedCount > 0) {
-        toast.info(
-          `批量更新已中止：成功 ${okCount} 个${failCount > 0 ? `，失败 ${failCount} 个` : ''}，跳过 ${skippedCount} 个`,
-        )
-      } else if (failCount === 0) {
+      if (failCount === 0) {
         toast.success(`批量更新全部完成，共成功 ${okCount} 个容器`)
       } else if (okCount > 0) {
         toast.error(`批量更新完成：成功 ${okCount} 个，失败 ${failCount} 个`)
@@ -572,7 +548,6 @@ export function ContainersPage({
     let done = 0
     let success = 0
     let failed = 0
-    let skipped = 0
     let activeItem: BatchUpdateItem | null = null
     let weightedProgress = 0
 
@@ -585,10 +560,6 @@ export function ContainersPage({
         done++
         failed++
         weightedProgress += 100
-      } else if (item.status === 'skipped') {
-        done++
-        skipped++
-        weightedProgress += 100
       } else if (item.status === 'updating') {
         activeItem = item
         weightedProgress += Math.min(Math.max(item.percentage, 5), 99)
@@ -596,7 +567,7 @@ export function ContainersPage({
     }
 
     const overallPct = total > 0 ? Math.round(weightedProgress / total) : 0
-    return { total, done, success, failed, skipped, activeItem, overallPct }
+    return { total, done, success, failed, activeItem, overallPct }
   }, [batch])
 
   const runAction = async (
@@ -726,7 +697,6 @@ export function ContainersPage({
               type="button"
               onClick={() => {
                 setBatch((prev) => (prev ? { ...prev, expanded: true } : prev))
-                batchBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
               }}
               className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ios-accent)] px-2.5 py-1 text-[11.5px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 sm:px-3.5 sm:py-1.5 sm:text-[12.5px]"
             >

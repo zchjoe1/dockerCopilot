@@ -1,9 +1,11 @@
 package utiles
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +13,16 @@ import (
 	"github.com/onlyLTY/dockerCopilot/internal/config"
 	"github.com/zeromicro/go-zero/core/logx"
 )
+
+// 远端版本号只允许安全字符集，防止非法内容被拼进下载 URL
+var remoteVersionPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+func isValidRemoteVersion(version string) bool {
+	if version == "." || version == ".." {
+		return false
+	}
+	return remoteVersionPattern.MatchString(version)
+}
 
 // remoteVersionCache 避免前端每 60s 与各标签页首屏都直连 GitHub 拉版本：
 // 成功缓存 5 分钟，失败缓存 1 分钟（失败时不再反复打外网）。
@@ -86,10 +98,18 @@ func fetchVersionFromURL(url string) (string, error) {
 		}
 	}(resp.Body)
 
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("获取远程版本返回 HTTP %d", resp.StatusCode)
+	}
+
 	versionData, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
 	}
 
-	return strings.TrimSpace(string(versionData)), nil
+	version := strings.TrimSpace(string(versionData))
+	if !isValidRemoteVersion(version) {
+		return "", fmt.Errorf("非法远程版本号: %q", version)
+	}
+	return version, nil
 }
