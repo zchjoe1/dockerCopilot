@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Layers,
   RefreshCw,
@@ -10,6 +10,7 @@ import {
   HardDrive,
   X,
   ArrowUpDown,
+  ChevronDown,
   AlertTriangle,
   Copy,
   Loader2,
@@ -21,9 +22,14 @@ import { useToast } from '@/contexts/ToastContext'
 import { Modal } from '@/components/Modal'
 import { ConfirmModal } from '@/components/ConfirmModal'
 import { formatApproxSizeMB, parseImageSizeMB, shortImageId } from '@/utils/format'
+import { copyTextToClipboard, isDesktopPointer } from '@/utils/clipboard'
 
 type ImageFilter = 'all' | 'used' | 'unused' | 'dangling'
 type ImageSort = 'created_desc' | 'size_desc' | 'name_asc' | 'unused_first'
+
+interface ImagesPageProps {
+  isActive?: boolean
+}
 
 function isDangling(img: ImageInfo): boolean {
   const n = (img.name || '').toLowerCase()
@@ -36,13 +42,15 @@ function formatImageRef(img: ImageInfo): string {
   return `${img.name}:${img.tag}`
 }
 
-export function ImagesPage() {
+export function ImagesPage({ isActive = true }: ImagesPageProps) {
   const toast = useToast()
 
   const [images, setImages] = useState<ImageInfo[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const wasActiveRef = useRef(isActive)
+  const lastFetchedAtRef = useRef(0)
 
   const [filter, setFilter] = useState<ImageFilter>('all')
   const [query, setQuery] = useState('')
@@ -53,6 +61,7 @@ export function ImagesPage() {
   const [tagSource, setTagSource] = useState('')
   const [tagDest, setTagDest] = useState('')
   const [tagSubmitting, setTagSubmitting] = useState(false)
+  const tagDestInputRef = useRef<HTMLInputElement | null>(null)
 
   // Delete single modal state
   const [deleteTarget, setDeleteTarget] = useState<ImageInfo | null>(null)
@@ -70,6 +79,7 @@ export function ImagesPage() {
         const list = await listImages()
         setImages(list)
         setError(null)
+        lastFetchedAtRef.current = Date.now()
       } catch (err) {
         const msg = err instanceof Error ? err.message : '读取镜像列表失败'
         setError(msg)
@@ -85,6 +95,14 @@ export function ImagesPage() {
   useEffect(() => {
     void fetchImages(false)
   }, [fetchImages])
+
+  useEffect(() => {
+    const justBecameActive = isActive && !wasActiveRef.current
+    wasActiveRef.current = isActive
+    if (justBecameActive && Date.now() - lastFetchedAtRef.current > 15_000) {
+      void fetchImages(true)
+    }
+  }, [isActive, fetchImages])
 
   const stats = useMemo(() => {
     let used = 0
@@ -155,6 +173,9 @@ export function ImagesPage() {
     setTagTarget(img)
     setTagSource(src)
     setTagDest(suggested)
+    if (isDesktopPointer()) {
+      requestAnimationFrame(() => tagDestInputRef.current?.focus())
+    }
   }
 
   const handleTagSubmit = async (e: FormEvent) => {
@@ -225,33 +246,33 @@ export function ImagesPage() {
   }
 
   const copyText = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
+    const ok = await copyTextToClipboard(text)
+    if (ok) {
       toast.success(`已复制${label}`)
-    } catch {
+    } else {
       toast.error('复制失败，请手动选中复制')
     }
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--ios-fg)] sm:text-[28px]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:items-end sm:gap-3">
+        <div className="min-w-0">
+          <h1 className="hidden text-[28px] font-bold tracking-tight text-[var(--ios-fg)] lg:block">
             镜像
           </h1>
-          <p className="mt-1 text-[13px] text-[var(--ios-fg-tertiary)]">
+          <p className="text-[12.5px] text-[var(--ios-fg-tertiary)] lg:mt-1 lg:text-[13px]">
             管理本地 Docker 镜像、清理未使用空间与就地重打标签
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {stats.unused > 0 && (
             <button
               type="button"
               onClick={() => setPruneOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ios-orange)]/15 px-3.5 py-1.5 text-[13px] font-medium text-[var(--ios-orange)] transition hover:bg-[var(--ios-orange)]/25 active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ios-orange)]/15 px-3 py-1.5 text-[12px] font-medium text-[var(--ios-orange)] transition hover:bg-[var(--ios-orange)]/25 active:scale-95 sm:px-3.5 sm:text-[13px]"
             >
               <Sparkles className="h-3.5 w-3.5" />
               清理未使用 ({stats.unused})
@@ -261,7 +282,7 @@ export function ImagesPage() {
             type="button"
             onClick={() => void fetchImages(false)}
             disabled={refreshing}
-            className="ios-card inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60"
+            className="ios-card inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60 sm:px-3.5 sm:text-[13px]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             刷新
@@ -307,7 +328,7 @@ export function ImagesPage() {
             sub: stats.dangling > 0 ? `${stats.dangling} 个无标签` : '无悬空镜像',
             icon: HardDrive,
             accent: 'text-[#AF52DE] bg-[#AF52DE]/14 dark:text-[#BF5AF2]',
-            clickable: false,
+            clickable: stats.dangling > 0,
           },
         ].map((card) => {
           const Icon = card.icon
@@ -343,8 +364,8 @@ export function ImagesPage() {
       </section>
 
       {/* Toolbar */}
-      <section className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="inline-grid grid-cols-4 gap-1 rounded-xl bg-[var(--ios-fill)] p-1 sm:w-auto">
+      <section className="flex flex-col gap-2.5 sm:gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="grid w-full grid-cols-4 gap-1 rounded-xl bg-[var(--ios-fill)] p-1 sm:inline-grid sm:w-auto">
           {(
             [
               { key: 'all', label: '全部' },
@@ -357,7 +378,7 @@ export function ImagesPage() {
               key={seg.key}
               type="button"
               onClick={() => setFilter(seg.key)}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-medium whitespace-nowrap transition-all ${
+              className={`min-w-0 truncate rounded-lg px-1.5 py-1.5 text-[11.5px] font-medium transition-all sm:px-3 sm:text-[12px] ${
                 filter === seg.key
                   ? 'bg-[var(--ios-card)] text-[var(--ios-fg)] shadow-sm'
                   : 'text-[var(--ios-fg-secondary)] hover:text-[var(--ios-fg)]'
@@ -396,13 +417,14 @@ export function ImagesPage() {
               aria-label="排序方式"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as ImageSort)}
-              className="appearance-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-2 pr-7 pl-8 text-[12px] font-medium text-[var(--ios-fg)] outline-none transition focus:border-[var(--ios-accent)]"
+              className="appearance-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-2 pr-7.5 pl-8 text-[12px] font-medium text-[var(--ios-fg)] outline-none transition focus:border-[var(--ios-accent)]"
             >
               <option value="created_desc">最新构建</option>
               <option value="size_desc">体积大优先</option>
               <option value="unused_first">未使用优先</option>
               <option value="name_asc">名称 A-Z</option>
             </select>
+            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)]" />
           </div>
         </div>
       </section>
@@ -487,7 +509,7 @@ export function ImagesPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       title={img.name}
-                      className={`truncate font-mono text-[14px] font-semibold ${
+                      className={`max-w-full break-all font-mono text-[13.5px] font-semibold sm:text-[14px] ${
                         dangling ? 'text-[var(--ios-fg-tertiary)] italic' : 'text-[var(--ios-fg)]'
                       }`}
                     >
@@ -541,7 +563,7 @@ export function ImagesPage() {
                   <button
                     type="button"
                     onClick={() => openTagModal(img)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ios-fill)] px-3 py-1.5 text-[12px] font-medium text-[var(--ios-fg)] transition hover:bg-[var(--ios-fill-strong)] active:scale-95"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[var(--ios-fill)] px-3 py-1.5 text-[12px] font-medium text-[var(--ios-fg)] transition hover:bg-[var(--ios-fill-strong)] active:scale-95"
                   >
                     <Tag className="h-3.5 w-3.5 text-[var(--ios-accent)]" />
                     打标签
@@ -550,7 +572,7 @@ export function ImagesPage() {
                   <button
                     type="button"
                     onClick={() => openDeleteModal(img)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ios-red)]/12 px-3 py-1.5 text-[12px] font-medium text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[var(--ios-red)]/12 px-3 py-1.5 text-[12px] font-medium text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     删除
@@ -626,9 +648,9 @@ export function ImagesPage() {
               目标标签
             </label>
             <input
+              ref={tagDestInputRef}
               id="dc-tag-dest"
               type="text"
-              autoFocus
               value={tagDest}
               onChange={(e) => setTagDest(e.target.value)}
               placeholder="例如 zchjoe/dockercopilot:latest"

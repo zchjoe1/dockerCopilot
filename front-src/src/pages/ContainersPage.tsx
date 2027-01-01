@@ -134,6 +134,8 @@ export function ContainersPage({
   useEffect(() => {
     if (requestedFilter) {
       setFilter(requestedFilter.filter)
+      setQuery('')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }, [requestedFilter])
 
@@ -1189,12 +1191,12 @@ export function ContainersPage({
           </div>
 
           <div className="relative shrink-0">
-            <ArrowUpDown className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)] sm:left-2.5" />
+            <ArrowUpDown className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)]" />
             <select
               aria-label="排序方式"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="appearance-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-1.5 pr-5 pl-7 text-[12px] font-medium text-[var(--ios-fg)] outline-none transition focus:border-[var(--ios-accent)] sm:py-2 sm:pr-7 sm:pl-8"
+              className="appearance-none rounded-xl border border-[var(--ios-border)] bg-[var(--ios-card)] py-1.5 pr-7 pl-7.5 text-[12px] font-medium text-[var(--ios-fg)] outline-none transition focus:border-[var(--ios-accent)] sm:py-2 sm:pr-8 sm:pl-8"
             >
               <option value="update_first">有更新优先</option>
               <option value="name">名称 A-Z</option>
@@ -1202,6 +1204,7 @@ export function ContainersPage({
               <option value="cpu">CPU 占用</option>
               <option value="mem">内存占用</option>
             </select>
+            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ios-fg-tertiary)] sm:right-2.5" />
           </div>
         </div>
       </section>

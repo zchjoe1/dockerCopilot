@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Loader2, Pencil } from 'lucide-react'
 import type { ContainerInfo } from '@/api'
 import { Modal } from '@/components/Modal'
+import { isDesktopPointer } from '@/utils/clipboard'
 
 interface RenameContainerModalProps {
   container: ContainerInfo | null
@@ -17,10 +18,14 @@ export function RenameContainerModal({
   onSubmit,
 }: RenameContainerModalProps) {
   const [newName, setNewName] = useState('')
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (container) {
       setNewName(container.name)
+      if (isDesktopPointer()) {
+        requestAnimationFrame(() => inputRef.current?.focus())
+      }
     }
   }, [container])
 
@@ -70,9 +75,9 @@ export function RenameContainerModal({
             新容器名称
           </label>
           <input
+            ref={inputRef}
             id="dc-rename-input"
             type="text"
-            autoFocus
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="输入新的容器名称"

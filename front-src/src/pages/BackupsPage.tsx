@@ -66,13 +66,19 @@ function parseBackupItem(filename: string): ParsedBackup {
   }
 }
 
-export function BackupsPage() {
+interface BackupsPageProps {
+  isActive?: boolean
+}
+
+export function BackupsPage({ isActive = true }: BackupsPageProps) {
   const toast = useToast()
 
   const [files, setFiles] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const wasActiveRef = useRef(isActive)
+  const lastFetchedAtRef = useRef(0)
 
   const [filter, setFilter] = useState<BackupFilter>('all')
   const [query, setQuery] = useState('')
@@ -95,6 +101,7 @@ export function BackupsPage() {
         const list = await listBackups()
         setFiles(list)
         setError(null)
+        lastFetchedAtRef.current = Date.now()
       } catch (err) {
         const msg = err instanceof Error ? err.message : '读取备份列表失败'
         setError(msg)
@@ -110,6 +117,14 @@ export function BackupsPage() {
   useEffect(() => {
     void fetchBackups(false)
   }, [fetchBackups])
+
+  useEffect(() => {
+    const justBecameActive = isActive && !wasActiveRef.current
+    wasActiveRef.current = isActive
+    if (justBecameActive && Date.now() - lastFetchedAtRef.current > 15_000) {
+      void fetchBackups(true)
+    }
+  }, [isActive, fetchBackups])
 
   // Poll active restore tasks
   const activeTaskCount = useMemo(
@@ -265,14 +280,14 @@ export function BackupsPage() {
   const taskList = Object.values(restoreTasks)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--ios-fg)] sm:text-[28px]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:items-end sm:gap-3">
+        <div className="min-w-0">
+          <h1 className="hidden text-[28px] font-bold tracking-tight text-[var(--ios-fg)] lg:block">
             备份
           </h1>
-          <p className="mt-1 text-[13px] text-[var(--ios-fg-tertiary)]">
+          <p className="text-[12.5px] text-[var(--ios-fg-tertiary)] lg:mt-1 lg:text-[13px]">
             容器配置快照备份、一键恢复重建与 Compose 导出
           </p>
         </div>
@@ -282,7 +297,7 @@ export function BackupsPage() {
             type="button"
             disabled={creatingJson}
             onClick={() => void handleCreateBackup()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ios-accent)] px-4 py-1.5 text-[13px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-60"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--ios-accent)] px-3.5 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-60 sm:px-4 sm:text-[13px]"
           >
             {creatingJson ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -296,7 +311,7 @@ export function BackupsPage() {
             type="button"
             disabled={creatingCompose}
             onClick={() => void handleExportCompose()}
-            className="ios-card inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60"
+            className="ios-card inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60 sm:px-3.5 sm:text-[13px]"
           >
             {creatingCompose ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -310,7 +325,7 @@ export function BackupsPage() {
             type="button"
             onClick={() => void fetchBackups(false)}
             disabled={refreshing}
-            className="ios-card inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60"
+            className="ios-card inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-[var(--ios-fg)] transition hover:border-[var(--ios-fill-strong)] active:scale-95 disabled:opacity-60 sm:px-3.5 sm:text-[13px]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             刷新
@@ -319,11 +334,12 @@ export function BackupsPage() {
       </div>
 
       {/* KPI Strip */}
-      <section className="grid grid-cols-3 gap-3" aria-label="备份统计">
+      <section className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="备份统计">
         {[
           {
             key: 'all' as BackupFilter,
             label: '全部备份',
+            shortLabel: '全部',
             value: stats.total,
             icon: Archive,
             accent: 'text-[var(--ios-accent)] bg-[var(--ios-accent)]/14',
@@ -331,6 +347,7 @@ export function BackupsPage() {
           {
             key: 'json' as BackupFilter,
             label: '配置快照 (.json)',
+            shortLabel: '快照 .json',
             value: stats.json,
             icon: FileJson,
             accent: 'text-[var(--ios-green)] bg-[var(--ios-green)]/14',
@@ -338,6 +355,7 @@ export function BackupsPage() {
           {
             key: 'yaml' as BackupFilter,
             label: 'Compose 导出 (.yaml)',
+            shortLabel: 'Compose',
             value: stats.yaml,
             icon: Layers,
             accent: 'text-[var(--ios-orange)] bg-[var(--ios-orange)]/15',
@@ -350,15 +368,16 @@ export function BackupsPage() {
               key={card.key}
               type="button"
               onClick={() => setFilter(card.key)}
-              className={`ios-card flex items-center justify-between rounded-[18px] p-4 text-left transition-all active:scale-[0.98] ${
+              className={`ios-card flex items-center justify-between rounded-[16px] p-3 text-left transition-all active:scale-[0.98] sm:rounded-[18px] sm:p-4 ${
                 selected ? 'ring-2 ring-[var(--ios-accent)]' : 'hover:border-[var(--ios-fill-strong)]'
               }`}
             >
               <div className="min-w-0">
-                <div className="truncate text-[12px] font-medium text-[var(--ios-fg-tertiary)]">
-                  {card.label}
+                <div className="truncate text-[11px] font-medium text-[var(--ios-fg-tertiary)] sm:text-[12px]">
+                  <span className="sm:hidden">{card.shortLabel}</span>
+                  <span className="hidden sm:inline">{card.label}</span>
                 </div>
-                <div className="mt-1 text-[24px] leading-none font-bold tracking-tight text-[var(--ios-fg)] tabular-nums">
+                <div className="mt-1 text-[20px] leading-none font-bold tracking-tight text-[var(--ios-fg)] tabular-nums sm:text-[24px]">
                   {loading ? '—' : card.value}
                 </div>
               </div>
@@ -386,7 +405,7 @@ export function BackupsPage() {
                   ) : (
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ios-green)]" />
                   )}
-                  <span className="font-mono">{item.filename}</span>
+                  <span className="min-w-0 break-all font-mono">{item.filename}</span>
                   <span className="font-normal text-[var(--ios-fg-secondary)]">
                     {item.progress.message}
                   </span>
@@ -556,11 +575,11 @@ export function BackupsPage() {
 
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-mono text-[13.5px] font-semibold text-[var(--ios-fg)]">
+                      <span className="max-w-full break-all font-mono text-[13.5px] font-semibold text-[var(--ios-fg)]">
                         {item.filename}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           isJson
                             ? 'bg-[var(--ios-green)]/14 text-[var(--ios-green)]'
                             : 'bg-[var(--ios-orange)]/15 text-[var(--ios-orange)]'
@@ -570,9 +589,9 @@ export function BackupsPage() {
                       </span>
                     </div>
 
-                    <div className="mt-1 flex items-center gap-3 text-[12px] text-[var(--ios-fg-tertiary)]">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--ios-fg-tertiary)]">
                       {item.timeLabel && (
-                        <span className="inline-flex items-center gap-1 tabular-nums">
+                        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
                           <Clock className="h-3 w-3" />
                           {item.timeLabel}
                         </span>
@@ -591,7 +610,7 @@ export function BackupsPage() {
                     <button
                       type="button"
                       onClick={() => setRestoreTarget(item.filename)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ios-accent)]/14 px-3 py-1.5 text-[12px] font-semibold text-[var(--ios-accent)] transition hover:bg-[var(--ios-accent)]/22 active:scale-95"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[var(--ios-accent)]/14 px-3 py-1.5 text-[12px] font-semibold text-[var(--ios-accent)] transition hover:bg-[var(--ios-accent)]/22 active:scale-95"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       恢复
@@ -601,7 +620,7 @@ export function BackupsPage() {
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(item.filename)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ios-red)]/12 px-3 py-1.5 text-[12px] font-medium text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-[var(--ios-red)]/12 px-3 py-1.5 text-[12px] font-medium text-[var(--ios-red)] transition hover:bg-[var(--ios-red)]/20 active:scale-95"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     删除

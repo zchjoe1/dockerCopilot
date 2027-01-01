@@ -51,12 +51,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 top-[max(0.875rem,env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-3 sm:px-4"
       >
         {items.map((item) => (
           <div
             key={item.id}
-            className="dc-toast-in ios-chrome pointer-events-auto flex max-w-md items-center gap-2.5 rounded-full border border-[var(--ios-border)] px-4 py-2.5 text-sm font-medium text-[var(--ios-fg)] shadow-lg"
+            className="dc-toast-in ios-chrome pointer-events-auto flex max-w-[calc(100vw-1.5rem)] items-center gap-2.5 rounded-2xl border border-[var(--ios-border)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--ios-fg)] shadow-lg sm:max-w-md sm:px-4 sm:text-sm"
           >
             {item.tone === 'success' && (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ios-green)]" />
@@ -67,12 +67,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {item.tone === 'info' && (
               <Info className="h-4 w-4 shrink-0 text-[var(--ios-accent)]" />
             )}
-            <span className="leading-snug">{item.message}</span>
+            <span className="min-w-0 break-words leading-snug">{item.message}</span>
             <button
               type="button"
               onClick={() => dismiss(item.id)}
               aria-label="关闭通知"
-              className="ml-1 rounded-full p-0.5 text-[var(--ios-fg-tertiary)] transition hover:bg-[var(--ios-fill)] hover:text-[var(--ios-fg)]"
+              className="ml-1 shrink-0 rounded-full p-1 text-[var(--ios-fg-tertiary)] transition hover:bg-[var(--ios-fill)] hover:text-[var(--ios-fg)]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
