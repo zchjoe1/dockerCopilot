@@ -3,54 +3,59 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  /* iOS system palette (grouped-background style) */
   :root {
     --ios-bg: #f2f2f7;
     --ios-card: #ffffff;
-    --ios-card-elevated: #f9f9fb;
+    --ios-card-elevated: #f7f7fa;
     --ios-fill: rgba(120, 120, 128, 0.12);
     --ios-fill-strong: rgba(120, 120, 128, 0.2);
-    --ios-separator: rgba(60, 60, 67, 0.12);
-    --ios-border: rgba(60, 60, 67, 0.09);
-    --ios-fg: #1c1c1e;
-    --ios-fg-secondary: #636366;
-    --ios-fg-tertiary: #8e8e93;
+    --ios-separator: rgba(60, 60, 67, 0.14);
+    --ios-border: rgba(60, 60, 67, 0.1);
+    --ios-fg: #000000;
+    --ios-fg-secondary: rgba(60, 60, 67, 0.68);
+    --ios-fg-tertiary: rgba(60, 60, 67, 0.46);
     --ios-accent: #007aff;
     --ios-green: #34c759;
     --ios-orange: #ff9500;
     --ios-red: #ff3b30;
-    --ios-purple: #7c3aed;
-    --ios-chrome: rgba(242, 242, 247, 0.82);
-    --ios-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.055);
-    --ios-card-shadow-hover: 0 4px 12px rgba(15, 23, 42, 0.06), 0 14px 32px rgba(15, 23, 42, 0.09);
+    --ios-purple: #af52de;
+    --ios-chrome: rgba(249, 249, 252, 0.72);
+    --ios-card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.045);
+    --ios-card-shadow-hover: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 4px 10px rgba(0, 0, 0, 0.05), 0 14px 32px rgba(0, 0, 0, 0.09);
+    --ios-spring: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   .dark {
-    --ios-bg: #0b0c10;
-    --ios-card: #16181e;
-    --ios-card-elevated: #22252e;
-    --ios-fill: rgba(120, 128, 144, 0.18);
-    --ios-fill-strong: rgba(130, 140, 160, 0.3);
-    --ios-separator: rgba(255, 255, 255, 0.08);
+    --ios-bg: #000000;
+    --ios-card: #1c1c1e;
+    --ios-card-elevated: #2c2c2e;
+    --ios-fill: rgba(120, 120, 128, 0.24);
+    --ios-fill-strong: rgba(120, 120, 128, 0.36);
+    --ios-separator: rgba(84, 84, 88, 0.55);
     --ios-border: rgba(255, 255, 255, 0.08);
-    --ios-fg: #f5f7fa;
-    --ios-fg-secondary: #a1a8b8;
-    --ios-fg-tertiary: #7c8496;
+    --ios-fg: #ffffff;
+    --ios-fg-secondary: rgba(235, 235, 245, 0.62);
+    --ios-fg-tertiary: rgba(235, 235, 245, 0.36);
     --ios-accent: #0a84ff;
     --ios-green: #30d158;
     --ios-orange: #ff9f0a;
     --ios-red: #ff453a;
-    --ios-purple: #8b5cf6;
-    --ios-chrome: rgba(14, 16, 22, 0.82);
-    --ios-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 26px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.22);
-    --ios-card-shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 14px 34px rgba(0, 0, 0, 0.52), 0 4px 12px rgba(0, 0, 0, 0.28);
+    --ios-purple: #bf5af2;
+    --ios-chrome: rgba(22, 22, 24, 0.72);
+    --ios-card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.06), inset 0 0.5px 0 rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.5);
+    --ios-card-shadow-hover: 0 0 0 0.5px rgba(255, 255, 255, 0.1), inset 0 0.5px 0 rgba(255, 255, 255, 0.1), 0 14px 34px rgba(0, 0, 0, 0.65);
   }
 
   html,
   body {
     background-color: var(--ios-bg);
     color: var(--ios-fg);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter",
       "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    letter-spacing: -0.003em;
+    font-feature-settings: "cv11", "ss01";
+    overscroll-behavior-y: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
@@ -79,55 +84,102 @@
 /* iOS Card Surface */
 .ios-card {
   background-color: var(--ios-card);
-  border: 1px solid var(--ios-border);
+  border: 0.5px solid var(--ios-border);
   box-shadow: var(--ios-card-shadow);
 }
 
+/* Translucent navigation chrome (sidebar / top bar) */
 .ios-chrome {
   background-color: var(--ios-chrome);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(200%) blur(28px);
+  -webkit-backdrop-filter: saturate(200%) blur(28px);
 }
 
-/* iOS Floating Frosted Glass Tab Bar */
+/* Floating frosted-glass capsule tab bar */
 .ios-floating-tabbar {
-  background-color: rgba(255, 255, 255, 0.76);
-  backdrop-filter: saturate(210%) blur(30px);
-  -webkit-backdrop-filter: saturate(210%) blur(30px);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: saturate(220%) blur(34px);
+  -webkit-backdrop-filter: saturate(220%) blur(34px);
+  border: 0.5px solid rgba(255, 255, 255, 0.8);
   box-shadow:
-    0 10px 32px rgba(0, 0, 0, 0.12),
-    0 2px 6px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    0 12px 36px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.04);
 }
 
 .dark .ios-floating-tabbar {
-  background: linear-gradient(
-    180deg,
-    rgba(36, 40, 50, 0.76) 0%,
-    rgba(22, 25, 32, 0.84) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(38, 38, 42, 0.62);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    0 14px 38px rgba(0, 0, 0, 0.62),
-    0 2px 8px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    0 16px 44px rgba(0, 0, 0, 0.7),
+    0 2px 8px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.04);
 }
 
-/* iOS Action Sheet Surface */
+/* iOS Action Sheet / Modal Surface */
 .ios-sheet {
   background-color: rgba(249, 249, 251, 0.92);
   backdrop-filter: saturate(180%) blur(24px);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
-  border: 1px solid var(--ios-border);
+  border: 0.5px solid var(--ios-border);
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.18);
 }
 
 .dark .ios-sheet {
   background-color: rgba(28, 28, 30, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65);
+}
+
+/* Dialog panel: opaque-ish grouped surface with large continuous radius */
+.ios-modal {
+  background-color: var(--ios-card);
+  border: 0.5px solid var(--ios-border);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.32), 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+
+.dark .ios-modal {
+  background-color: #1c1c1e;
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
+}
+
+.ios-glass-toast {
+  background-color: rgba(250, 250, 252, 0.78);
+  backdrop-filter: saturate(200%) blur(28px);
+  -webkit-backdrop-filter: saturate(200%) blur(28px);
+  border: 0.5px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.dark .ios-glass-toast {
+  background-color: rgba(44, 44, 48, 0.78);
+  border: 0.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.7), inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Press feedback + focus ring for every interactive control */
+button:not(:disabled),
+[role="button"] {
+  transition-timing-function: var(--ios-spring);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ios-accent) 70%, transparent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline-offset: 0;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--ios-accent) 30%, transparent);
 }
 
 /* Subtle custom scrollbars */
@@ -192,6 +244,17 @@
   }
 }
 
+@keyframes dc-sheet-in {
+  from {
+    opacity: 0.6;
+    transform: translate3d(0, 40%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @keyframes dc-toast-in {
   from {
     opacity: 0;
@@ -235,11 +298,18 @@
 }
 
 .dc-modal-in {
-  animation: dc-modal-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dc-modal-in 340ms var(--ios-spring) both;
 }
 
 .dc-toast-in {
-  animation: dc-toast-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dc-toast-in 380ms var(--ios-spring) both;
+}
+
+/* Phones: dialogs rise from the bottom like a native iOS sheet */
+@media (max-width: 639px) {
+  .dc-modal-in {
+    animation: dc-sheet-in 420ms var(--ios-spring) both;
+  }
 }
 
 .dc-dot-live {

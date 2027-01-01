@@ -49,7 +49,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.style.colorScheme = resolved
     const meta = document.getElementById('dc-theme-color')
     if (meta) {
-      meta.setAttribute('content', resolved === 'dark' ? '#0b0c10' : '#f2f2f7')
+      meta.setAttribute('content', resolved === 'dark' ? '#000000' : '#f2f2f7')
     }
   }, [resolved])
 
