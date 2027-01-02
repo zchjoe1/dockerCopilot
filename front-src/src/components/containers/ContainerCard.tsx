@@ -49,6 +49,17 @@ function getMemBarColor(pct: number): string {
   return 'bg-[var(--ios-green)]'
 }
 
+// 从拉取进度详情（如 "进度Pulling fs layer: 45.2MB/100MB"）提取紧凑的下载大小。
+function extractDownloadSize(detailMsg?: string): string | undefined {
+  if (!detailMsg) return undefined
+  const m = detailMsg.match(/(\d+(?:\.\d+)?)\s*([KMGT]?i?B)\s*\/\s*(\d+(?:\.\d+)?)\s*([KMGT]?i?B)/i)
+  if (!m) return undefined
+  const [, current, currentUnit, total, totalUnit] = m
+  return currentUnit.toLowerCase() === totalUnit.toLowerCase()
+    ? `${current}/${total}${totalUnit}`
+    : `${current}${currentUnit}/${total}${totalUnit}`
+}
+
 export function ContainerCard({
   container,
   iconUrls,
@@ -75,6 +86,7 @@ export function ContainerCard({
   const updateRingRadius = 5.5
   const updateRingCircumference = 2 * Math.PI * updateRingRadius
   const updateTitle = [activeTask?.message, activeTask?.detailMsg].filter(Boolean).join(' · ') || undefined
+  const downloadSize = isUpdating ? extractDownloadSize(activeTask?.detailMsg) : undefined
 
   const cpuPct = container.cpuPercent ?? 0
   const cpuBarWidth = Math.min(Math.max(cpuPct, 0), 100)
@@ -178,9 +190,9 @@ export function ContainerCard({
           <span className="min-w-0 truncate text-[var(--ios-fg-secondary)]">
             {repo || imageText}
           </span>
-          {tag && (
+          {(downloadSize || tag) && (
             <span className="shrink-0 rounded-md bg-[var(--ios-card)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--ios-fg)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-              :{tag}
+              {downloadSize || `:${tag}`}
             </span>
           )}
         </div>
