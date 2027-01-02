@@ -78,9 +78,9 @@ export function ContainerCard({
   const memPct = hasMemLimit ? Math.min(Math.max(container.memPercent ?? 0, 0), 100) : 0
 
   return (
-    <article className="ios-card dc-card-lift flex flex-col justify-between gap-3.5 rounded-[22px] p-4 transition-all duration-200 hover:border-[var(--ios-fill-strong)] hover:shadow-[var(--ios-card-shadow-hover)] sm:gap-4 sm:rounded-[24px] sm:p-5">
+    <article className="ios-card dc-card-lift flex flex-col justify-between gap-3 rounded-[22px] p-4 transition-all duration-200 hover:border-[var(--ios-fill-strong)] hover:shadow-[var(--ios-card-shadow-hover)] sm:rounded-[24px]">
       {/* Top: Left Icon + Name & Meta + Right Status Capsule */}
-      <div className="space-y-3">
+      <div className="space-y-2">
         <div className="flex items-start gap-3">
           {onOpenIconUpload ? (
             <button
@@ -132,7 +132,7 @@ export function ContainerCard({
               </span>
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]">
               {container.haveUpdate && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--ios-orange)]/14 px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ios-orange)]">
                   <ArrowUpCircle className="h-3 w-3" />
@@ -169,7 +169,7 @@ export function ContainerCard({
         {/* Image Info Pill */}
         <div
           title={imageText}
-          className="flex items-center justify-between gap-2 rounded-[13px] bg-[var(--ios-fill)]/80 px-3 py-2 font-mono text-[11.5px] sm:text-[12px]"
+          className="flex items-center justify-between gap-2 rounded-[13px] bg-[var(--ios-fill)]/80 px-3 py-1.5 font-mono text-[11.5px] sm:text-[12px]"
         >
           <span className="min-w-0 truncate text-[var(--ios-fg-secondary)]">
             {repo || imageText}
@@ -183,9 +183,9 @@ export function ContainerCard({
 
         {/* Live Telemetry: CPU & Memory Thin Progress Bars */}
         {hasStats && (
-          <div className="grid grid-cols-2 gap-3 rounded-[14px] bg-[var(--ios-fill)]/65 px-3 py-2.5">
+          <div className="grid grid-cols-2 gap-3 rounded-[14px] bg-[var(--ios-fill)]/65 px-3 py-2">
             {/* CPU */}
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-1">
               <div className="flex items-center justify-between gap-1 text-[11px] leading-none">
                 <span className="inline-flex shrink-0 items-center gap-1 text-[var(--ios-fg-tertiary)]">
                   <Cpu className="h-3 w-3 text-[var(--ios-accent)]" />
@@ -204,7 +204,7 @@ export function ContainerCard({
             </div>
 
             {/* Memory */}
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-1">
               <div className="flex items-center justify-between gap-1 text-[11px] leading-none">
                 <span className="inline-flex shrink-0 items-center gap-1 text-[var(--ios-fg-tertiary)]">
                   <MemoryStick className="h-3 w-3 text-[var(--ios-green)]" />
@@ -273,7 +273,7 @@ export function ContainerCard({
       </div>
 
       {/* Bottom: Neatly Aligned Single-Row Action Bar */}
-      <div className="flex flex-nowrap items-center justify-between gap-1 border-t border-[var(--ios-border)] pt-3 sm:gap-1.5">
+      <div className="flex flex-nowrap items-center justify-between gap-1 border-t border-[var(--ios-border)] pt-2.5 sm:gap-1.5">
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           {isRunning ? (
             <>

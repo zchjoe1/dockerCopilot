@@ -34,8 +34,8 @@ export const ROUTES: RouteMeta[] = [
   },
   {
     id: 'compose',
-    label: 'Compose',
-    shortLabel: 'Compose',
+    label: '编排',
+    shortLabel: '编排',
     path: '/manager/compose',
     description: '在线编辑飞牛 Compose 项目并一键编排生效',
   },

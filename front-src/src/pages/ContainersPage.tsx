@@ -925,11 +925,11 @@ export function ContainersPage({
 
       {/* Loading Skeletons */}
       {loading && (
-        <div className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:gap-3 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
-              className="ios-card flex h-[246px] flex-col justify-between animate-pulse rounded-[22px] p-4 sm:h-[254px] sm:rounded-[24px] sm:p-5"
+              className="ios-card flex h-[222px] flex-col justify-between animate-pulse rounded-[22px] p-4 sm:h-[220px] sm:rounded-[24px]"
             >
               <div className="flex items-center gap-3">
                 <div className="h-11 w-11 rounded-[14px] bg-[var(--ios-fill)]" />
@@ -939,9 +939,9 @@ export function ContainersPage({
                 </div>
                 <div className="h-5 w-14 rounded-full bg-[var(--ios-fill)]" />
               </div>
-              <div className="mt-3.5 h-8 rounded-[13px] bg-[var(--ios-fill)]" />
-              <div className="mt-3 h-16 rounded-[14px] bg-[var(--ios-fill)]/70" />
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--ios-border)] pt-3">
+              <div className="mt-2.5 h-8 rounded-[13px] bg-[var(--ios-fill)]" />
+              <div className="mt-2 h-16 rounded-[14px] bg-[var(--ios-fill)]/70" />
+              <div className="mt-3 flex items-center justify-between border-t border-[var(--ios-border)] pt-2.5">
                 <div className="flex gap-1.5">
                   <div className="h-[34px] w-16 rounded-[11px] bg-[var(--ios-fill)]" />
                   <div className="h-[34px] w-16 rounded-[11px] bg-[var(--ios-fill)]" />
@@ -990,7 +990,7 @@ export function ContainersPage({
       {!loading && visibleContainers.length > 0 && (
         <section
           aria-label="容器卡片列表"
-          className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2 xl:grid-cols-3"
+          className="grid grid-cols-1 gap-3.5 sm:gap-3 md:grid-cols-2 xl:grid-cols-3"
         >
           {visibleContainers.map((c) => (
             <ContainerCard
