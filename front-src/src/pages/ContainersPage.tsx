@@ -32,7 +32,6 @@ import { useToast } from '@/contexts/ToastContext'
 import { formatBytes, formatBytesCompact, formatCpu } from '@/utils/format'
 import { resolveContainerIcons } from '@/utils/containerIcons'
 import { ContainerCard } from '@/components/containers/ContainerCard'
-import { UpdateContainerModal } from '@/components/containers/UpdateContainerModal'
 import { RenameContainerModal } from '@/components/containers/RenameContainerModal'
 import { UploadIconModal } from '@/components/containers/UploadIconModal'
 import {
@@ -132,7 +131,6 @@ export function ContainersPage({
   }, [requestedFilter])
 
   const [busyMap, setBusyMap] = useState<Record<string, string>>({})
-  const [updateTarget, setUpdateTarget] = useState<ContainerInfo | null>(null)
   const [renameTarget, setRenameTarget] = useState<ContainerInfo | null>(null)
   const [iconTarget, setIconTarget] = useState<ContainerInfo | null>(null)
   const [batchModalOpen, setBatchModalOpen] = useState(false)
@@ -621,12 +619,26 @@ export function ContainersPage({
       } else {
         toast.success(`已提交 ${payload.containerName} 更新`)
       }
-      setUpdateTarget(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '发起更新失败')
     } finally {
       setModalSubmitting(false)
     }
+  }
+
+  const quickUpdatingRef = useRef<Set<string>>(new Set())
+
+  const handleQuickUpdate = (c: ContainerInfo) => {
+    const imageNameAndTag = (c.createImage || c.usingImage || '').trim()
+    if (!imageNameAndTag) {
+      toast.error(`无法更新 ${c.name}：未获取到镜像信息`)
+      return
+    }
+    if (quickUpdatingRef.current.has(c.id)) return
+    quickUpdatingRef.current.add(c.id)
+    void handleSubmitUpdate(c, { containerName: c.name, imageNameAndTag }).finally(() => {
+      quickUpdatingRef.current.delete(c.id)
+    })
   }
 
   const handleSubmitRename = async (c: ContainerInfo, newName: string) => {
@@ -1002,7 +1014,7 @@ export function ContainersPage({
               onStart={(item) => void runAction(item, 'start', startContainer, '已启动')}
               onStop={(item) => void runAction(item, 'stop', stopContainer, '已停止')}
               onRestart={(item) => void runAction(item, 'restart', restartContainer, '已重启')}
-              onOpenUpdate={setUpdateTarget}
+              onOpenUpdate={handleQuickUpdate}
               onOpenRename={setRenameTarget}
               onOpenLogs={(item) => onOpenContainerLogs(item.name)}
               onOpenIconUpload={setIconTarget}
@@ -1020,13 +1032,6 @@ export function ContainersPage({
       )}
 
       {/* Modals */}
-      <UpdateContainerModal
-        container={updateTarget}
-        submitting={modalSubmitting}
-        onClose={() => !modalSubmitting && setUpdateTarget(null)}
-        onSubmit={(c, payload) => void handleSubmitUpdate(c, payload)}
-      />
-
       <RenameContainerModal
         container={renameTarget}
         submitting={modalSubmitting}

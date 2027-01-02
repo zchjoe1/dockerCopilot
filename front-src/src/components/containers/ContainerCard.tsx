@@ -71,6 +71,10 @@ export function ContainerCard({
   const hasStats = container.cpuPercent != null || container.memUsed != null
   const isUpdating = Boolean(activeTask && !activeTask.isDone)
   const disabled = Boolean(busyAction) || isUpdating
+  const updatePct = Math.min(Math.max(Math.round(activeTask?.percentage ?? 0), 0), 100)
+  const updateRingRadius = 5.5
+  const updateRingCircumference = 2 * Math.PI * updateRingRadius
+  const updateTitle = [activeTask?.message, activeTask?.detailMsg].filter(Boolean).join(' · ') || undefined
 
   const cpuPct = container.cpuPercent ?? 0
   const cpuBarWidth = Math.min(Math.max(cpuPct, 0), 100)
@@ -245,31 +249,6 @@ export function ContainerCard({
           </div>
         )}
 
-        {/* Active Update Progress Strip */}
-        {activeTask && !activeTask.isDone && (
-          <div className="dc-fade-up rounded-[14px] border border-[var(--ios-accent)]/30 bg-[var(--ios-accent)]/10 p-3">
-            <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--ios-accent)]">
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                <span className="truncate">{activeTask.message || '正在更新…'}</span>
-              </span>
-              <span className="shrink-0 font-semibold text-[var(--ios-accent)] tabular-nums">
-                {activeTask.percentage}%
-              </span>
-            </div>
-            <div className="mt-2 h-[5px] overflow-hidden rounded-full bg-[var(--ios-accent)]/20">
-              <div
-                className="dc-progress-active h-full rounded-full bg-[var(--ios-accent)] transition-all duration-300"
-                style={{ width: `${Math.min(Math.max(activeTask.percentage, 5), 100)}%` }}
-              />
-            </div>
-            {activeTask.detailMsg && activeTask.detailMsg !== activeTask.message && (
-              <p className="mt-1.5 truncate font-mono text-[11px] text-[var(--ios-fg-secondary)]">
-                {activeTask.detailMsg}
-              </p>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Bottom: Neatly Aligned Single-Row Action Bar */}
@@ -348,6 +327,7 @@ export function ContainerCard({
             type="button"
             disabled={disabled}
             onClick={() => onOpenUpdate(container)}
+            title={isUpdating ? updateTitle : undefined}
             className={`group inline-flex h-[36px] items-center justify-center gap-1 rounded-[11px] px-2.5 text-[12px] leading-none font-semibold whitespace-nowrap transition active:scale-95 disabled:opacity-50 sm:h-[34px] sm:gap-1.5 sm:px-3 ${
               container.haveUpdate
                 ? 'bg-[var(--ios-accent)] text-white shadow-sm hover:brightness-110'
@@ -355,11 +335,30 @@ export function ContainerCard({
             }`}
           >
             {isUpdating ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <circle
+                  cx="7"
+                  cy="7"
+                  r={updateRingRadius}
+                  stroke="currentColor"
+                  strokeOpacity="0.25"
+                  strokeWidth="2"
+                />
+                <circle
+                  cx="7"
+                  cy="7"
+                  r={updateRingRadius}
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(updateRingCircumference * updatePct) / 100} ${updateRingCircumference}`}
+                  transform="rotate(-90 7 7)"
+                />
+              </svg>
             ) : (
               <ArrowUpCircle className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-y-0.5" />
             )}
-            更新
+            {isUpdating ? `${updatePct}%` : '更新'}
           </button>
         </div>
       </div>

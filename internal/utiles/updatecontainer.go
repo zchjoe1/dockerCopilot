@@ -293,7 +293,13 @@ func decodePullResp(reader io.Reader, ctx *svc.ServiceContext, taskID string) (e
 		} else {
 			var formattedMsg string
 			if msg.Progress != nil {
-				formattedMsg = fmt.Sprintf("进度%s: %s", msg.Status, msg.Progress.String())
+				// Docker 的 Progress.String() 带 "[=====>   ] " 文本进度条，
+				// 直接塞进单行详情会随进度增长把后面的下载大小挤出可视区，只保留大小部分。
+				progressText := msg.Progress.String()
+				if idx := strings.LastIndex(progressText, "] "); idx >= 0 {
+					progressText = strings.TrimSpace(progressText[idx+2:])
+				}
+				formattedMsg = fmt.Sprintf("进度%s: %s", msg.Status, progressText)
 			} else {
 				formattedMsg = fmt.Sprintf("进度%s", msg.Status)
 			}
